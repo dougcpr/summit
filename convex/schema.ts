@@ -7,6 +7,7 @@ export const trainingType = v.union(
   v.literal("volleyball"),
   v.literal("walking"),
   v.literal("basketball"),
+  v.literal("skateboarding"),
 );
 
 export default defineSchema({
