@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { CaretLeft, CaretRight, Moon, Trophy } from "@phosphor-icons/react";
-import { GRADES, colorMap, COMPETITION_DATES } from "../../lib/grades";
-import { TrainingIcons } from "./training-icons";
+import { GRADES, colorMap, gradeTextColor, COMPETITION_DATES } from "../../lib/grades";
+import { TrainingIcons, TRAINING_ICON } from "./training-icons";
 
 // Uses CSS variable so it responds to dark mode
 const EMPTY_COLOR = "var(--color-neutral-bg)";
@@ -141,6 +141,7 @@ export function YearCalendar({
                   let bg = EMPTY_COLOR;
                   let border = "none";
                   let boxShadow: string | undefined;
+                  let iconColor = TRAINING_ICON;
 
                   if (isToday) {
                     border = "2px solid var(--color-border)";
@@ -154,13 +155,14 @@ export function YearCalendar({
                     const grade = GRADES[count - 1];
                     if (grade) {
                       bg = singleColor ? SINGLE_CLIMB_COLOR : colorMap[grade];
+                    iconColor = singleColor ? "white" : gradeTextColor(grade);
                       if (!isToday) {
                         border = "1px solid rgba(128,128,128,0.15)";
                       }
                     }
                   }
-                  // Training without a climb produces no fill or border —
-                  // the icon block below renders the training indicator.
+                  // Activity icons render on top of the fill (or the empty cell),
+                  // so a climb day with other activities shows both.
 
                   let backgroundImage: string | undefined;
                   let backgroundSize: string | undefined;
@@ -202,7 +204,7 @@ export function YearCalendar({
                     >
                       {isCompDate && !isGoalDate && <Trophy size={6} weight="fill" className="opacity-60" style={{ color: "rgba(202, 164, 43, 1)" }} />}
                       {isRest && !isCompDate && <Moon size={6} weight="fill" className="opacity-20" />}
-                      {hasTraining && !hasClimb && !isCompDate && !isGoalDate && !isFuture && <TrainingIcons types={trainingInfo} size={12} />}
+                      {hasTraining && !isCompDate && !isGoalDate && !isFuture && <TrainingIcons types={trainingInfo} size={12} color={iconColor} />}
                     </div>
                   );
                 })}

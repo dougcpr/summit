@@ -1,7 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Moon } from "@phosphor-icons/react";
-import { GRADES, colorMap } from "../../lib/grades";
-import { TrainingIcons } from "./training-icons";
+import { GRADES, colorMap, gradeTextColor } from "../../lib/grades";
+import { TrainingIcons, TRAINING_ICON } from "./training-icons";
 
 const EMPTY_COLOR = "var(--color-neutral-bg)";
 const SINGLE_CLIMB_COLOR = "rgba(49, 95, 141, 0.8)";
@@ -103,6 +103,7 @@ export function RecentMonths({
                 let bg = EMPTY_COLOR;
                 let border = "none";
                 let backgroundImage: string | undefined;
+                let iconColor = TRAINING_ICON;
 
                 if (isToday) {
                   border = "2px solid var(--color-border)";
@@ -114,13 +115,14 @@ export function RecentMonths({
                   const grade = GRADES[count - 1];
                   if (grade) {
                     bg = singleColor ? SINGLE_CLIMB_COLOR : colorMap[grade];
+                    iconColor = singleColor ? "white" : gradeTextColor(grade);
                     if (!isToday) {
                       border = "1px solid rgba(128,128,128,0.15)";
                     }
                   }
                 }
-                // Training without a climb produces no fill or border —
-                // the icon block below renders the training indicator.
+                // Activity icons render on top of the fill (or the empty cell),
+                // so a climb day with other activities shows both.
 
                 return (
                   <div
@@ -135,7 +137,7 @@ export function RecentMonths({
                     onClick={!isFuture ? () => navigate({ to: "/log", search: { date: dateStr } }) : undefined}
                   >
                     {isRest && <Moon size={8} weight="fill" className="opacity-20" />}
-                    {hasTraining && !hasClimb && !isFuture && <TrainingIcons types={trainingInfo} size={14} />}
+                    {hasTraining && !isFuture && <TrainingIcons types={trainingInfo} size={14} color={iconColor} />}
                   </div>
                 );
               })}
