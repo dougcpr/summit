@@ -17,14 +17,46 @@ function doPost(e) {
     if (mismatch) throw Error();
     const entry = JSON.parse(body);
     if (entry.id !== id || !Number.isSafeInteger(entry.time) || Math.abs(Date.now() - entry.time) > 60000) throw Error();
-    result = recordExpense_(id, entry);
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      result = dispatch_(props, id, entry);
+    } finally {
+      lock.releaseLock();
+    }
   } catch (error) {
     // Never return sheet contents, private labels, or execution details to callers.
   }
   return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
 }
 
-function recordExpense_(id, entry) {
+// Keep one receipt in private script properties, never a copy of the sheet.
+function dispatch_(props, id, entry) {
+  const last = JSON.parse(props.getProperty("LAST_EXPENSE") || "null");
+  const current = last && last.id === id ? last : null;
+  if (entry.op === "last") {
+    const receipt = current ? { requestId: current.requestId, period: current.period,
+      cents: current.cents, row: current.row } : null;
+    return { ok: true, receipt };
+  }
+  const undone = JSON.parse(props.getProperty("UNDONE_IDS") || "[]");
+  if (entry.op === "undo") {
+    const requestId = entry.requestId;
+    if (undone.includes(requestId)) return { ok: true, undone: requestId };
+    if (!current || current.requestId !== requestId) return { ok: false, conflict: true };
+    return updateCell_(props, id, current, undone);
+  }
+  if (entry.op !== undefined || undone.includes(entry.requestId)) throw Error();
+  return updateCell_(props, id, entry, null);
+}
+
+function fingerprint_(formula) {
+  return Utilities.base64Encode(Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256, formula, Utilities.Charset.UTF_8
+  ));
+}
+
+function updateCell_(props, id, entry, undone) {
   const { period, row, label, cents, requestId } = entry;
   const allowed = {
     "2026": [3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 18, 20, 21, 22],
@@ -39,32 +71,56 @@ function recordExpense_(id, entry) {
   const month = Number(period.slice(5)) - 1;
   const header = "January February March April May June July August September October November December".split(" ")[month];
   const col = 3 + month + Math.floor(month / 3);
-  const lock = LockService.getScriptLock();
-  lock.waitLock(10000);
-  try {
-    const sheet = SpreadsheetApp.openById(id).getSheetByName(year);
-    if (!sheet || sheet.getRange(2, col).getValue() !== header ||
-        sheet.getRange(row, 1).getValue() !== label) throw Error();
-    const cell = sheet.getRange(row, col);
-    if (cell.isPartOfMerge()) throw Error();
-    const value = cell.getValue();
-    const formula = cell.getFormula();
-    const marker = 'N("summit:' + requestId + '")';
-    if (formula || value !== "") {
-      if (!Number.isFinite(value)) throw Error();
-    } else if (!cell.isBlank()) throw Error();
-    const base = formula ? formula.slice(1) : String(value);
-    if (formula && !/^[\d.+*/()\s-]+$/.test(base.replace(/N\("summit:[a-f0-9-]{36}"\)/g, "0"))) throw Error();
-    if (!formula.includes(marker)) {
-      const next = "=" + (base ? base + "+" : "") + (cents / 100).toFixed(2) + "+" + marker;
-      cell.setFormula(next);
-      SpreadsheetApp.flush();
-      const after = cell.getValue();
-      if (!cell.getFormula().includes(marker) || !Number.isFinite(after) ||
-          Math.abs(after - (Number(value) + cents / 100)) > 0.00001) throw Error();
-    }
-    return { ok: true, requestId, target: year + "!" + cell.getA1Notation() };
-  } finally {
-    lock.releaseLock();
+  const sheet = SpreadsheetApp.openById(id).getSheetByName(year);
+  if (!sheet || sheet.getRange(2, col).getValue() !== header ||
+      sheet.getRange(row, 1).getValue() !== label) throw Error();
+  const cell = sheet.getRange(row, col);
+  if (cell.isPartOfMerge()) throw Error();
+  const value = cell.getValue();
+  const formula = cell.getFormula();
+  const marker = 'N("summit:' + requestId + '")';
+  if (undone) {
+    // Never accept a caller-supplied cell or replacement value. Check the entire
+    // post-write formula, including the prefix, before peeling off the receipt.
+    const suffix = "+" + marker;
+    if (sheet.getSheetId() !== entry.tab || !formula.endsWith(suffix) ||
+        fingerprint_(formula) !== entry.digest || !Number.isFinite(value))
+      return { ok: false, conflict: true };
+    const body = formula.slice(1, -suffix.length);
+    const split = body.lastIndexOf("+");
+    const prior = split < 0 ? "" : body.slice(0, split);
+    if (Number(body.slice(split + 1)) !== cents / 100 ||
+        fingerprint_(prior) !== entry.prefix) return { ok: false, conflict: true };
+    if (entry.kind === "blank" && prior === "") cell.clearContent();
+    else if (entry.kind === "number" && prior && Number.isFinite(Number(prior))) cell.setValue(Number(prior));
+    else if (entry.kind === "formula" && prior) cell.setFormula("=" + prior);
+    else throw Error();
+    SpreadsheetApp.flush();
+    const restored = cell.getValue();
+    if (entry.kind === "blank" ? !cell.isBlank() :
+        (!Number.isFinite(restored) || Math.abs(value - cents / 100 - restored) > 0.00001 ||
+          cell.getFormula() !== (entry.kind === "formula" ? "=" + prior : ""))) throw Error();
+    props.setProperties({ LAST_EXPENSE: "null", UNDONE_IDS: JSON.stringify([requestId].concat(undone).slice(0, 100)) });
+    return { ok: true, undone: requestId };
   }
+  if (formula || value !== "") {
+    if (!Number.isFinite(value)) throw Error();
+  } else if (!cell.isBlank()) throw Error();
+  const base = formula ? formula.slice(1) : String(value);
+  if (formula && !/^[\d.+*/()\s-]+$/.test(base.replace(/N\("summit:[a-f0-9-]{36}"\)/g, "0"))) throw Error();
+  if (!formula.includes(marker)) {
+    const next = "=" + (base ? base + "+" : "") + (cents / 100).toFixed(2) + "+" + marker;
+    cell.setFormula(next);
+    SpreadsheetApp.flush();
+    const after = cell.getValue();
+    const written = cell.getFormula();
+    if (!written.endsWith("+" + marker) || !Number.isFinite(after) ||
+        Math.abs(after - (Number(value) + cents / 100)) > 0.00001) throw Error();
+    props.setProperty("LAST_EXPENSE", JSON.stringify({
+      id, tab: sheet.getSheetId(), period, row, label, cents, requestId,
+      kind: formula ? "formula" : value === "" ? "blank" : "number",
+      prefix: fingerprint_(base), digest: fingerprint_(written)
+    }));
+  }
+  return { ok: true, requestId, target: year + "!" + cell.getA1Notation() };
 }

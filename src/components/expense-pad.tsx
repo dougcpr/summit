@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import {
   ArrowUpRight,
+  ArrowCounterClockwise,
   Backspace,
   Basket,
   CalendarBlank,
@@ -56,9 +57,13 @@ function recover(key: string): Expense | null {
 export function ExpensePad({
   userId,
   send,
+  last,
+  undo,
 }: {
   userId: string;
   send: (entry: Expense) => Promise<string>;
+  last: () => Promise<Expense | null>;
+  undo: (args: { requestId: string }) => Promise<null>;
 }) {
   const storageKey = "summit.expense." + userId;
   const [pending, setPending] = useState(() => recover(storageKey));
@@ -74,7 +79,63 @@ export function ExpensePad({
   const choices = Object.keys(categories[period.slice(0, 4)] ?? {});
   const cents = toCents(amount);
   const Icon = categoryIcon(category);
-  const locked = !!pending || busy;
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [checking, setChecking] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [receipt, setReceipt] = useState<Expense | null>(null);
+  const [undoError, setUndoError] = useState("");
+  const locked = !!pending || busy || checking || removing || !!receipt;
+
+  async function reviewUndo() {
+    if (locked || sending.current) return;
+    sending.current = true;
+    setChecking(true);
+    setUndoError("");
+    setError("");
+    setMessage("");
+    try {
+      const item = await last();
+      if (!item) {
+        setMessage("No recent Summit expense to undo.");
+        return;
+      }
+      setReceipt(item);
+      dialog.current?.showModal();
+    } catch {
+      setError("Couldn’t check your latest expense. Try Undo again.");
+    } finally {
+      sending.current = false;
+      setChecking(false);
+    }
+  }
+
+  async function confirmUndo() {
+    if (!receipt || sending.current) return;
+    sending.current = true;
+    setRemoving(true);
+    setUndoError("");
+    try {
+      await undo({ requestId: receipt.requestId });
+      setMessage(
+        "Removed $" +
+          (receipt.cents / 100).toFixed(2) +
+          " from " +
+          label(receipt.category) +
+          " · " +
+          monthLabel(receipt.period),
+      );
+      dialog.current?.close();
+    } catch (reason) {
+      setUndoError(
+        reason instanceof ConvexError && typeof reason.data === "string"
+          ? reason.data
+          : "Undo not confirmed. Check the sheet before retrying.",
+      );
+    } finally {
+      sending.current = false;
+      setRemoving(false);
+    }
+  }
 
   function edit(key: string) {
     if (locked) return;
@@ -84,7 +145,7 @@ export function ExpensePad({
   }
 
   async function submit() {
-    if (sending.current || !cents || !choices.includes(category)) return;
+    if (sending.current || receipt || !cents || !choices.includes(category)) return;
     sending.current = true;
     setBusy(true);
     setError("");
@@ -142,33 +203,79 @@ export function ExpensePad({
           <path d="M0 51 20 43 53 49 90 38 119 51Z" fill="#3f6138" />
         </svg>
       </header>
-      <label className="period">
-        <CalendarBlank size={20} />
-        <span>{monthLabel(period)}</span>
-        <CaretDown weight="bold" size={14} />
-        <select
-          aria-label="Budget month"
-          value={period}
+      <div className="expense-tools">
+        <label className="period">
+          <CalendarBlank size={20} />
+          <span>{monthLabel(period)}</span>
+          <CaretDown weight="bold" size={14} />
+          <select
+            aria-label="Budget month"
+            value={period}
+            disabled={locked}
+            onChange={(e) => {
+              const next = e.target.value;
+              setPeriod(next);
+              if (!Object.keys(categories[next.slice(0, 4)]).includes(category)) setCategory("");
+              setMessage("");
+            }}
+          >
+            {!periods.includes(period) && (
+              <option value={period} disabled>
+                Choose month
+              </option>
+            )}
+            {periods.map((p) => (
+              <option key={p} value={p}>
+                {monthLabel(p)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className="expense-undo"
           disabled={locked}
-          onChange={(e) => {
-            const next = e.target.value;
-            setPeriod(next);
-            if (!Object.keys(categories[next.slice(0, 4)]).includes(category)) setCategory("");
-            setMessage("");
-          }}
+          onClick={reviewUndo}
+          aria-label="Undo last expense"
         >
-          {!periods.includes(period) && (
-            <option value={period} disabled>
-              Choose month
-            </option>
-          )}
-          {periods.map((p) => (
-            <option key={p} value={p}>
-              {monthLabel(p)}
-            </option>
-          ))}
-        </select>
-      </label>
+          <ArrowCounterClockwise weight="bold" size={18} />
+          {checking ? "Checking…" : "Undo"}
+        </button>
+      </div>
+      <dialog
+        ref={dialog}
+        className="undo-dialog"
+        aria-labelledby="undo-heading"
+        onCancel={(e) => {
+          if (removing) e.preventDefault();
+        }}
+        onClose={() => {
+          setReceipt(null);
+          setUndoError("");
+        }}
+      >
+        <h2 id="undo-heading">Undo last expense?</h2>
+        {receipt && (
+          <p>
+            Remove <strong>${(receipt.cents / 100).toFixed(2)}</strong> from{" "}
+            <strong>{label(receipt.category)}</strong> for {monthLabel(receipt.period)} in Google
+            Sheets?
+          </p>
+        )}
+        {undoError && (
+          <p role="alert" className="text-danger">
+            {undoError}
+          </p>
+        )}
+        <div>
+          <button type="button" disabled={removing} onClick={() => dialog.current?.close()}>
+            Cancel
+          </button>
+          <button type="button" disabled={removing} onClick={confirmUndo}>
+            {removing ? "Removing…" : "Remove expense"}
+          </button>
+        </div>
+      </dialog>
       <div className="expense-card">
         <div className="amount">
           <div>
@@ -222,7 +329,14 @@ export function ExpensePad({
           <button
             type="button"
             className="send"
-            disabled={busy || cents === 0 || !choices.includes(category)}
+            disabled={
+              busy ||
+              checking ||
+              removing ||
+              !!receipt ||
+              cents === 0 ||
+              !choices.includes(category)
+            }
             onClick={submit}
           >
             <PaperPlaneTilt size={32} weight="fill" />
