@@ -28,6 +28,8 @@ test("Pacific rollover, exact category and quarter separators", () => {
   for (const bad of [
     { period: "2027-13" },
     { category: "Mortgage plan" },
+    { category: "Car purchases" },
+    { category: "Major housing" },
     { category: "constructor" },
     { cents: 0 },
     { cents: -1 },
