@@ -1,0 +1,25 @@
+# Finance
+
+The Finance tab is private to one Clerk user. Deploy the Convex functions and schema before the frontend. Set these values in the target Convex deployment, never in VITE variables or git.
+
+- `FINANCE_SHEET_ID` is the segment after `/spreadsheets/d/` in the budget URL.
+- `FINANCE_USER_ID` is the owner's Clerk user ID, including the `user_` prefix.
+- `FINANCE_SERVICE_ACCOUNT` is the Google service account JSON as a single secret. Enable the Sheets API for the project and give a dedicated service account Editor access only to the intended workbook. Keep the private key out of client code and logs.
+- `FINANCE_LABEL_2026_16` and `FINANCE_LABEL_2026_21` are the exact A16 and A21 text for the two custom 2026 categories. Summit shows generic aliases for those rows. Missing values disable writes to those two rows only.
+
+Use a test workbook and development credentials first. Set the owner ID last. Check the Finance tab, then choose a month, enter an amount and send it. Verify the category total increases by that amount and the existing formatting, notes and totals survive. Never point a preview deployment at a live budget.
+
+## How entries work
+
+The month defaults to Pacific time and can be changed before sending. The year tabs, row labels and English month headers in row 2 must match `src/lib/expenses.ts`. The 2026 mortgage label preserves the workbook's original spelling. Months are grouped by quarter, skipping F, J and N. New years require explicit mappings. The server rejects unexpected labels and non-arithmetic formulas. It adds to the expense cell only, never the plan or goal.
+
+Summit appends the amount and a zero-valued `N("summit:…")` receipt to the arithmetic formula. Retrying the same request leaves the total unchanged. Separate purchases of the same amount get different receipts. The receipt is visible to anyone who can read formulas. The unconfirmed entry remains in tab session storage, scoped to the signed-in user, until success or dismissal. Dismiss only after checking the sheet. If the tab is closed or receipts are manually removed, check the sheet before resubmitting.
+
+The Convex lease serializes Summit sends for one deployment. It cannot lock out spreadsheet editors or other integrations. Avoid simultaneous manual edits to the target cell. If the write times out, wait for the 90-second lease to expire and use Retry. Do not edit or replace the receipt formula while a send is unresolved.
+
+Run `sh tests/finance.sh` with Node 22+ and installed dependencies for offline tests.
+
+
+## Visibility
+
+Keep general link sharing in mind. Anyone able to view the spreadsheet can see the totals and may also see the individual additions in the formula bar. Summit does not change sharing settings. No workbook URL or Google key is needed by the browser. Never upload local env files or use real expense data in public test fixtures.

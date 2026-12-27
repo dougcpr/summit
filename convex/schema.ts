@@ -11,6 +11,7 @@ export const trainingType = v.union(
 );
 
 export default defineSchema({
+  financeLock: defineTable({}),
   climbs: defineTable({
     userId: v.string(),
     grade: v.string(),
