@@ -32,6 +32,16 @@ function doPost(e) {
 
 // Keep one receipt in private script properties, never a copy of the sheet.
 function dispatch_(props, id, entry) {
+  if (entry.op === "read") {
+    const { cell, year } = expenseCell_(id, entry);
+    const value = cell.getValue();
+    if (!Number.isFinite(value) && !(value === "" && cell.isBlank())) throw Error();
+    const total = Math.round(Number(value) * 100);
+    if (!Number.isSafeInteger(total)) throw Error();
+    // An exact receipt can resolve a missing reply. The total alone cannot.
+    const matched = !!entry.requestId && cell.getFormula().includes('N("summit:' + entry.requestId + '")');
+    return { ok: true, target: year + "!" + cell.getA1Notation(), total, matched };
+  }
   const last = JSON.parse(props.getProperty("LAST_EXPENSE") || "null");
   const current = last && last.id === id ? last : null;
   if (entry.op === "last") {
@@ -56,15 +66,13 @@ function fingerprint_(formula) {
   ));
 }
 
-function updateCell_(props, id, entry, undone) {
-  const { period, row, label, cents, requestId } = entry;
+function expenseCell_(id, entry) {
+  const { period, row, label } = entry;
   const allowed = {
     "2026": [3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 18, 20, 21, 22],
     "2027": [3, 4, 5, 6, 7, 8, 11, 12, 13, 22]
   };
   if (typeof period !== "string" || !/^202[67]-(0[1-9]|1[0-2])$/.test(period) ||
-      typeof requestId !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestId) ||
-      !Number.isSafeInteger(cents) || cents < 1 || cents > 999999999 ||
       typeof label !== "string" || !label.trim()) throw Error();
   const year = period.slice(0, 4);
   if (!allowed[year].includes(row)) throw Error();
@@ -76,6 +84,14 @@ function updateCell_(props, id, entry, undone) {
       sheet.getRange(row, 1).getValue() !== label) throw Error();
   const cell = sheet.getRange(row, col);
   if (cell.isPartOfMerge()) throw Error();
+  return { cell, sheet, year };
+}
+
+function updateCell_(props, id, entry, undone) {
+  const { period, row, label, cents, requestId } = entry;
+  if (typeof requestId !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestId) ||
+      !Number.isSafeInteger(cents) || cents < 1 || cents > 999999999) throw Error();
+  const { cell, sheet, year } = expenseCell_(id, entry);
   const value = cell.getValue();
   const formula = cell.getFormula();
   const marker = 'N("summit:' + requestId + '")';

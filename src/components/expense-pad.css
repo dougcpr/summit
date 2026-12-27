@@ -231,3 +231,42 @@
   border-color: #813b29;
   color: white;
 }
+
+.finance .sheet-total {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 12px 3px 0;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.finance .sheet-total .eyebrow {
+  margin-bottom: 3px;
+}
+.finance .sheet-total .prior {
+  color: #606856;
+  font-size: 14px;
+}
+.finance .sheet-total button {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--color-card-bg);
+  border: 1px solid var(--line);
+}
+@media (max-height: 820px) {
+  .finance {
+    padding-top: 14px;
+  }
+  .finance header {
+    margin-bottom: 8px;
+  }
+  .finance .pad {
+    grid-auto-rows: clamp(54px, 8.8dvh, 72px);
+  }
+}
