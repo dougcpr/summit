@@ -4,8 +4,15 @@ The Finance tab is private to one Clerk user. Deploy the Convex functions and sc
 
 - `FINANCE_SHEET_ID` is the segment after `/spreadsheets/d/` in the budget URL.
 - `FINANCE_USER_ID` is the owner's Clerk user ID, including the `user_` prefix.
-- `FINANCE_SERVICE_ACCOUNT` is the Google service account JSON as a single secret. Enable the Sheets API for the project and give a dedicated service account Editor access only to the intended workbook. Keep the private key out of client code and logs.
+- `FINANCE_WEBHOOK_SECRET` is a new random 32-byte secret encoded as hex. Set it in both Convex and the standalone script's private properties.
+- `FINANCE_WEBHOOK_URL` is the deployed Apps Script web app URL ending in `/exec`.
 - `FINANCE_LABEL_2026_16` and `FINANCE_LABEL_2026_21` are the exact A16 and A21 text for the two custom 2026 categories. Summit shows generic aliases for those rows. Missing values disable writes to those two rows only.
+
+## Apps Script setup
+
+Create a private standalone project at script.google.com and paste `apps-script/Code.gs` into the editor. Under Project Settings add `FINANCE_SHEET_ID` and `FINANCE_WEBHOOK_SECRET` as script properties matching Convex. Keep the project private. Deploy a new web app executing as yourself with access set to Anyone so the server can POST without a Google session. Authorize only the project you control. Google grants the script account-wide spreadsheet permissions. The code pins writes to one workbook, verifies a signed request and its age before opening it, and restricts the target rows and months. The public endpoint can consume execution quota even for rejected requests. Keep the URL server-side and archive the deployment to disable it.
+
+Copy the web app URL into the Convex deployment used by the frontend. After script edits, update the deployment to a new version. No service account key is required. For rotation replace the secret in both stores.
 
 Use a test workbook and development credentials first. Set the owner ID last. Check the Finance tab, then choose a month, enter an amount and send it. Verify the category total increases by that amount and the existing formatting, notes and totals survive. Never point a preview deployment at a live budget.
 
@@ -15,7 +22,7 @@ The month defaults to Pacific time and can be changed before sending. The year t
 
 Summit appends the amount and a zero-valued `N("summit:…")` receipt to the arithmetic formula. Retrying the same request leaves the total unchanged. Separate purchases of the same amount get different receipts. The receipt is visible to anyone who can read formulas. The unconfirmed entry remains in tab session storage, scoped to the signed-in user, until success or dismissal. Dismiss only after checking the sheet. If the tab is closed or receipts are manually removed, check the sheet before resubmitting.
 
-The Convex lease serializes Summit sends for one deployment. It cannot lock out spreadsheet editors or other integrations. Avoid simultaneous manual edits to the target cell. If the write times out, wait for the 90-second lease to expire and use Retry. Do not edit or replace the receipt formula while a send is unresolved.
+The Convex lease serializes Summit sends for one deployment. The Apps Script lock also serializes writes at the sheet. It cannot lock out spreadsheet editors or other integrations. Avoid simultaneous manual edits to the target cell. If the write times out, wait for the 90-second lease to expire and use Retry. Do not edit or replace the receipt formula while a send is unresolved.
 
 Run `sh tests/finance.sh` with Node 22+ and installed dependencies for offline tests.
 

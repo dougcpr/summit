@@ -7,7 +7,8 @@ export const available = query({
     return (
       !!identity &&
       identity.subject === process.env.FINANCE_USER_ID &&
-      !!process.env.FINANCE_SERVICE_ACCOUNT &&
+      !!process.env.FINANCE_WEBHOOK_URL &&
+      !!process.env.FINANCE_WEBHOOK_SECRET &&
       !!process.env.FINANCE_SHEET_ID
     );
   },

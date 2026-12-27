@@ -1,0 +1,70 @@
+// Standalone Apps Script web app. Never put spreadsheet IDs or secrets in source.
+function doPost(e) {
+  let result = { ok: false };
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const secret = props.getProperty("FINANCE_WEBHOOK_SECRET");
+    const id = props.getProperty("FINANCE_SHEET_ID");
+    if (!id || !secret || secret.length < 32 || e.postData.contents.length > 4096) throw Error();
+    const { body, mac } = JSON.parse(e.postData.contents);
+    if (typeof body !== "string" || typeof mac !== "string") throw Error();
+    const expected = Utilities.base64Encode(
+      Utilities.computeHmacSha256Signature(body, secret, Utilities.Charset.UTF_8)
+    );
+    if (mac.length !== expected.length) throw Error();
+    let mismatch = 0;
+    for (let i = 0; i < expected.length; i++) mismatch |= mac.charCodeAt(i) ^ expected.charCodeAt(i);
+    if (mismatch) throw Error();
+    const entry = JSON.parse(body);
+    if (entry.id !== id || !Number.isSafeInteger(entry.time) || Math.abs(Date.now() - entry.time) > 60000) throw Error();
+    result = recordExpense_(id, entry);
+  } catch (error) {
+    // Never return sheet contents, private labels, or execution details to callers.
+  }
+  return ContentService.createTextOutput(JSON.stringify(result)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function recordExpense_(id, entry) {
+  const { period, row, label, cents, requestId } = entry;
+  const allowed = {
+    "2026": [3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 18, 20, 21, 22],
+    "2027": [3, 4, 5, 6, 7, 8, 11, 12, 13, 22]
+  };
+  if (typeof period !== "string" || !/^202[67]-(0[1-9]|1[0-2])$/.test(period) ||
+      typeof requestId !== "string" || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestId) ||
+      !Number.isSafeInteger(cents) || cents < 1 || cents > 999999999 ||
+      typeof label !== "string" || !label.trim()) throw Error();
+  const year = period.slice(0, 4);
+  if (!allowed[year].includes(row)) throw Error();
+  const month = Number(period.slice(5)) - 1;
+  const header = "January February March April May June July August September October November December".split(" ")[month];
+  const col = 3 + month + Math.floor(month / 3);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = SpreadsheetApp.openById(id).getSheetByName(year);
+    if (!sheet || sheet.getRange(2, col).getValue() !== header ||
+        sheet.getRange(row, 1).getValue() !== label) throw Error();
+    const cell = sheet.getRange(row, col);
+    if (cell.isPartOfMerge()) throw Error();
+    const value = cell.getValue();
+    const formula = cell.getFormula();
+    const marker = 'N("summit:' + requestId + '")';
+    if (formula || value !== "") {
+      if (!Number.isFinite(value)) throw Error();
+    } else if (!cell.isBlank()) throw Error();
+    const base = formula ? formula.slice(1) : String(value);
+    if (formula && !/^[\d.+*/()\s-]+$/.test(base.replace(/N\("summit:[a-f0-9-]{36}"\)/g, "0"))) throw Error();
+    if (!formula.includes(marker)) {
+      const next = "=" + (base ? base + "+" : "") + (cents / 100).toFixed(2) + "+" + marker;
+      cell.setFormula(next);
+      SpreadsheetApp.flush();
+      const after = cell.getValue();
+      if (!cell.getFormula().includes(marker) || !Number.isFinite(after) ||
+          Math.abs(after - (Number(value) + cents / 100)) > 0.00001) throw Error();
+    }
+    return { ok: true, requestId, target: year + "!" + cell.getA1Notation() };
+  } finally {
+    lock.releaseLock();
+  }
+}
