@@ -28,8 +28,6 @@ export const categories: Record<string, Record<string, number>> = {
     "Car insurance": 11,
     Utilities: 12,
     "Home insurance": 13,
-    "Car purchases": 18,
-    "Major housing": 20,
     "Out of pocket": 22,
   },
 };
