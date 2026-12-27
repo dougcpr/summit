@@ -77,14 +77,21 @@ export function toCents(text: string) {
   return Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
 }
 
-export function destination(entry: Expense) {
-  const { period, category, cents, requestId } = entry;
+export type Selection = Pick<Expense, "period" | "category">;
+
+export function expenseCell({ period, category }: Selection) {
   const year = period.slice(0, 4);
   const index = Number(period.slice(5)) - 1;
   const row = categories[year]?.[category];
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period) || !Number.isInteger(row))
+    throw new Error("Invalid selection");
+  const column = "CDEGHIKLMOPQ"[index];
+  return { year, header: months[index], cell: column + row, row, column };
+}
+
+export function destination(entry: Expense) {
+  const { cents, requestId } = entry;
   if (
-    !/^\d{4}-(0[1-9]|1[0-2])$/.test(period) ||
-    !Number.isInteger(row) ||
     !Number.isSafeInteger(cents) ||
     cents < 1 ||
     cents > 999999999 ||
@@ -92,6 +99,5 @@ export function destination(entry: Expense) {
   ) {
     throw new Error("Invalid expense");
   }
-  const column = "CDEGHIKLMOPQ"[index];
-  return { year, header: months[index], cell: column + row, row, column };
+  return expenseCell(entry);
 }

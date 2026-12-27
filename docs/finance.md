@@ -36,3 +36,9 @@ Keep general link sharing in mind. Anyone able to view the spreadsheet can see t
 Deploy the updated script to the existing web app URL before deploying Convex and the UI. Undo looks up the most recent Summit addition and asks the owner to confirm its amount, category and month. It works across devices from the first add on this script version. It is a single step, with no history stack. Cancel keeps the expense and any draft on the keypad.
 
 Private script properties hold one receipt with the target, amount, cell type and formula fingerprints, plus the last 100 undone request IDs to reject late retries. The script verifies the receipt, sheet identity, layout and entire formula before restoring a blank, number or arithmetic formula. A mismatch stops the removal. Avoid manual edits while a send or removal is in flight. The script lock coordinates web app calls only. If a response is lost, check the cell before retrying.
+
+## Sheet total and confirmation
+
+The owner-only total action reads one allowlisted category and month, returning integer cents and whether the requested receipt is present. An empty input displays zero. A failed read leaves the total unavailable. The keypad refreshes on selection, after a write, on reconnect and when the refresh icon is tapped. Older responses are ignored. The comparison shows the prior displayed total and the new read, which can include concurrent changes. A matching receipt verifies a send even if the original response was lost. No automatic resubmission occurs.
+
+Retry uses the same pending ID. Keep the tab open when offline. Closing it can clear the pending record. There is no durable outbox or dead-letter queue. A timeout alone does not mean a write failed. Check the sheet before dismissing or re-entering an unconfirmed expense.

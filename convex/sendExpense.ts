@@ -6,6 +6,7 @@ import { internal } from "./_generated/api";
 import { destination, type Expense } from "../src/lib/expenses";
 import {
   latestExpense,
+  readExpenseCell,
   postExpense,
   undoExpense,
   UndoConflict,
@@ -77,5 +78,17 @@ export const undo = action({
       throw new ConvexError("Invalid expense receipt.");
     await write(ctx, () => undoExpense(...config, requestId));
     return null;
+  },
+});
+
+export const total = action({
+  args: { period: v.string(), category: v.string(), requestId: v.optional(v.string()) },
+  handler: async (ctx, args): Promise<{ total: number; matched: boolean }> => {
+    const config = await settings(ctx);
+    try {
+      return await readExpenseCell(...config, args);
+    } catch {
+      throw new ConvexError("Could not read the current sheet total.");
+    }
   },
 });

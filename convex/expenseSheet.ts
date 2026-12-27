@@ -1,7 +1,13 @@
 "use node";
 
 import { createHmac } from "node:crypto";
-import { categories, destination, type Expense } from "../src/lib/expenses";
+import {
+  categories,
+  destination,
+  expenseCell,
+  type Expense,
+  type Selection,
+} from "../src/lib/expenses";
 
 export class UnconfirmedWrite extends Error {}
 export class UndoConflict extends Error {}
@@ -33,11 +39,7 @@ async function request(id: string, url: string, secret: string, data: Record<str
 
 export async function postExpense(id: string, url: string, secret: string, entry: Expense) {
   const { year, row, cell } = destination(entry);
-  const label =
-    year === "2026" && (row === 16 || row === 21)
-      ? process.env["FINANCE_LABEL_2026_" + row]
-      : entry.category;
-  if (!label) throw new Error("Private label missing");
+  const label = sheetLabel(year, row, entry.category);
   const { period, cents, requestId } = entry;
   const result = await request(id, url, secret, { period, row, label, cents, requestId });
   const target = year + "!" + cell;
@@ -69,4 +71,43 @@ export async function undoExpense(id: string, url: string, secret: string, reque
   const result = await request(id, url, secret, { op: "undo", requestId });
   if (!result.ok && result.conflict) throw new UndoConflict();
   if (!result.ok || result.undone !== requestId) throw new UnconfirmedWrite();
+}
+
+function sheetLabel(year: string, row: number, category: string) {
+  const label =
+    year === "2026" && (row === 16 || row === 21)
+      ? process.env["FINANCE_LABEL_2026_" + row]
+      : category;
+  if (!label) throw new Error("Private label missing");
+  return label;
+}
+
+export async function readExpenseCell(
+  id: string,
+  url: string,
+  secret: string,
+  selection: Selection & { requestId?: string },
+): Promise<{ total: number; matched: boolean }> {
+  const { year, row, cell } = expenseCell(selection);
+  const { period, category, requestId } = selection;
+  if (
+    requestId !== undefined &&
+    !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(requestId)
+  )
+    throw new Error("Invalid receipt");
+  const result = await request(id, url, secret, {
+    op: "read",
+    period,
+    row,
+    label: sheetLabel(year, row, category),
+    requestId,
+  });
+  if (
+    !result.ok ||
+    result.target !== year + "!" + cell ||
+    !Number.isSafeInteger(result.total) ||
+    typeof result.matched !== "boolean"
+  )
+    throw new Error("Could not read total");
+  return { total: result.total, matched: result.matched };
 }

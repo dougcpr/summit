@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUpRight,
   ArrowCounterClockwise,
+  ArrowsClockwise,
   Backspace,
   Basket,
   CalendarBlank,
@@ -24,6 +25,7 @@ import {
   months,
   toCents,
   type Expense,
+  type Selection,
 } from "../lib/expenses";
 import "./expense-pad.css";
 
@@ -54,14 +56,21 @@ function recover(key: string): Expense | null {
   }
 }
 
+const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+type Total = { key: string; cents: number | null };
+
 export function ExpensePad({
   userId,
   send,
+  readTotal,
   last,
   undo,
 }: {
   userId: string;
   send: (entry: Expense) => Promise<string>;
+  readTotal: (
+    args: Selection & { requestId?: string },
+  ) => Promise<{ total: number; matched: boolean }>;
   last: () => Promise<Expense | null>;
   undo: (args: { requestId: string }) => Promise<null>;
 }) {
@@ -86,13 +95,88 @@ export function ExpensePad({
   const [undoError, setUndoError] = useState("");
   const locked = !!pending || busy || checking || removing || !!receipt;
 
+  const [revision, setRevision] = useState(0);
+  const [balance, setBalance] = useState<Total | null>(null);
+  const [verify, setVerify] = useState<Expense | null>(null);
+  const [before, setBefore] = useState<number | null>(null);
+  const key = JSON.stringify([period, category, revision]);
+  const selected = choices.includes(category);
+  const current = balance?.key === key ? balance.cents : undefined;
+  const checkingTotal = busy || removing || current === undefined;
+  const refresh = () => setRevision((n) => n + 1);
+
+  useEffect(() => {
+    if (!selected || busy || removing) return;
+    let active = true;
+    const check = pending ?? verify;
+    // Keep old responses from replacing a newer selection or a post-write read.
+    const timeout = window.setTimeout(() => {
+      if (active) setBalance({ key, cents: null });
+    }, 15000);
+    const timer = window.setTimeout(() => {
+      void readTotal({ period, category, ...(check ? { requestId: check.requestId } : {}) }).then(
+        ({ total, matched }) => {
+          if (!active) return;
+          window.clearTimeout(timeout);
+          setBalance({ key, cents: total });
+          if (!check) return;
+          if (matched) {
+            if (pending) {
+              try {
+                sessionStorage.removeItem(storageKey);
+              } catch {
+                /* still verified in Sheets */
+              }
+              setPending(null);
+              setAmount("");
+            }
+            setError("");
+            setMessage(
+              "Verified " +
+                currency.format(check.cents / 100) +
+                " in " +
+                label(category) +
+                " · " +
+                monthLabel(period),
+            );
+          } else if (!pending) {
+            setError("The sheet didn’t show this receipt. Check it before adding another entry.");
+          }
+        },
+        () => {
+          if (active) {
+            window.clearTimeout(timeout);
+            setBalance({ key, cents: null });
+          }
+        },
+      );
+    }, 150);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      window.clearTimeout(timeout);
+    };
+  }, [period, category, key, busy, removing, selected, readTotal, pending, verify, storageKey]);
+
+  useEffect(() => {
+    const online = () => setRevision((n) => n + 1);
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, []);
+
+  function clearComparison() {
+    setBefore(null);
+    setVerify(null);
+    setMessage("");
+    setError("");
+  }
+
   async function reviewUndo() {
     if (locked || sending.current) return;
     sending.current = true;
     setChecking(true);
     setUndoError("");
-    setError("");
-    setMessage("");
+    clearComparison();
     try {
       const item = await last();
       if (!item) {
@@ -116,6 +200,7 @@ export function ExpensePad({
     setUndoError("");
     try {
       await undo({ requestId: receipt.requestId });
+      refresh();
       setMessage(
         "Removed $" +
           (receipt.cents / 100).toFixed(2) +
@@ -137,17 +222,18 @@ export function ExpensePad({
     }
   }
 
-  function edit(key: string) {
+  function edit(input: string) {
     if (locked) return;
-    setAmount((value) => editAmount(value, key));
-    setMessage("");
-    setError("");
+    setAmount((value) => editAmount(value, input));
+    clearComparison();
   }
 
   async function submit() {
     if (sending.current || receipt || !cents || !choices.includes(category)) return;
     sending.current = true;
     setBusy(true);
+    if (!pending) setBefore(current ?? null);
+    setVerify(null);
     setError("");
     setMessage("");
     const entry = pending ?? { category, period, cents, requestId: crypto.randomUUID() };
@@ -160,8 +246,13 @@ export function ExpensePad({
       }
       setPending(entry);
       const cell = await send(entry);
-      sessionStorage.removeItem(storageKey);
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        /* send already confirmed */
+      }
       setPending(null);
+      setVerify(entry);
       setAmount("");
       setMessage("$" + (cents / 100).toFixed(2) + " added to " + label(category) + " · " + cell);
     } catch (reason) {
@@ -172,6 +263,7 @@ export function ExpensePad({
       );
     } finally {
       sending.current = false;
+      refresh();
       setBusy(false);
     }
   }
@@ -216,7 +308,7 @@ export function ExpensePad({
               const next = e.target.value;
               setPeriod(next);
               if (!Object.keys(categories[next.slice(0, 4)]).includes(category)) setCategory("");
-              setMessage("");
+              clearComparison();
             }}
           >
             {!periods.includes(period) && (
@@ -276,6 +368,39 @@ export function ExpensePad({
           </button>
         </div>
       </dialog>
+      {selected && (
+        <div className="sheet-total">
+          <div>
+            <span className="eyebrow">In Sheets · {label(category)}</span>
+            <div role="status" aria-label="Sheet total">
+              {checkingTotal ? (
+                busy || removing ? (
+                  "Updating…"
+                ) : (
+                  "Checking…"
+                )
+              ) : current === null ? (
+                "Total unavailable"
+              ) : (
+                <>
+                  {before !== null && (verify || pending) && before !== current && (
+                    <span className="prior">{currency.format(before / 100)} → </span>
+                  )}
+                  <strong>{currency.format(current / 100)}</strong>
+                </>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label="Refresh sheet total"
+            disabled={checkingTotal}
+            onClick={refresh}
+          >
+            <ArrowsClockwise weight="bold" size={21} />
+          </button>
+        </div>
+      )}
       <div className="expense-card">
         <div className="amount">
           <div>
@@ -311,7 +436,7 @@ export function ExpensePad({
               value={category}
               onChange={(e) => {
                 setCategory(e.target.value);
-                setMessage("");
+                clearComparison();
               }}
             >
               {!category && (
@@ -353,6 +478,7 @@ export function ExpensePad({
                 type="button"
                 onClick={() => {
                   sessionStorage.removeItem(storageKey);
+                  setBefore(null);
                   setPending(null);
                   setError("");
                   setAmount("");

@@ -4,6 +4,7 @@ import { createHash, createHmac, randomUUID } from "node:crypto";
 import { categories, budgetMonth, destination, editAmount, toCents } from "../src/lib/expenses.js";
 import {
   latestExpense,
+  readExpenseCell,
   undoExpense,
   UndoConflict,
   postExpense,
@@ -302,4 +303,45 @@ test("undo never sends an amount or coordinates and rejects an unrelated receipt
     return Response.json({ ok: true, undone: randomUUID() });
   });
   await assert.rejects(undo(), UnconfirmedWrite);
+});
+
+const read = (selection) => readExpenseCell("fixture", url, secret, selection);
+test("read the existing value, verify after a lost reply, and re-read after undo", async (t) => {
+  const d = mockSheet(t, { value: 52.18, header: "December", col: 17 });
+  const dec = { ...entry, period: "2026-12" };
+  assert.deepEqual(await read(dec), { total: 5218, matched: false });
+  assert.equal(d.writes, 0);
+  d.drop = true;
+  await assert.rejects(post(dec), UnconfirmedWrite);
+  assert.deepEqual(await read(dec), { total: 5638, matched: true });
+  assert.deepEqual(await read({ ...dec, requestId: randomUUID() }), {
+    total: 5638,
+    matched: false,
+  });
+  assert.equal(d.writes, 1);
+  await undo(dec);
+  assert.deepEqual(await read(dec), { total: 5218, matched: false });
+  assert.equal(d.writes, 2);
+});
+test("reading a blank, failed, or changed cell never writes or reports a fabricated zero", async (t) => {
+  const d = mockSheet(t);
+  const selection = { category: entry.category, period: entry.period };
+  assert.deepEqual(await read(selection), { total: 0, matched: false });
+  d.value = "#REF!";
+  await assert.rejects(read(selection));
+  d.value = 5;
+  d.header = "Plan";
+  await assert.rejects(read(selection));
+  await assert.rejects(read({ ...selection, category: "constructor" }));
+  await assert.rejects(read({ ...selection, period: "2027-00" }));
+  d.header = "April";
+  d.drop = true;
+  await assert.rejects(read(selection));
+  assert.equal(d.writes, 0);
+});
+test("reject an unrelated total response", async (t) => {
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ ok: true, total: 10, matched: true, target: "2027!C3" }),
+  );
+  await assert.rejects(read(entry));
 });
