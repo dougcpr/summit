@@ -172,3 +172,62 @@
   padding: 10px;
   margin: auto;
 }
+
+.finance .expense-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.finance .expense-undo {
+  color: var(--ink);
+  min-height: 44px;
+  padding: 0 13px;
+  border-radius: 24px;
+  background: #eef0e2;
+  border: 1px solid #cdd9c0;
+  gap: 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.finance .undo-dialog {
+  margin: auto;
+  width: min(360px, calc(100% - 32px));
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: inherit;
+  padding: 23px 20px 20px;
+  box-shadow: 0 12px 60px #2b361d38;
+}
+.finance .undo-dialog::backdrop {
+  background: #16261575;
+}
+.finance .undo-dialog h2 {
+  font: 32px/1.1 var(--font-family-display);
+}
+.finance .undo-dialog p {
+  font-size: 15px;
+  margin-top: 14px;
+}
+.finance .undo-dialog > div {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 22px;
+}
+.finance .undo-dialog button {
+  font-weight: 600;
+  font-size: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  min-height: 46px;
+  padding: 0 13px;
+}
+.finance .undo-dialog button:last-child {
+  background: #91422e;
+  border-color: #813b29;
+  color: white;
+}

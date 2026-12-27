@@ -30,3 +30,9 @@ Run `sh tests/finance.sh` with Node 22+ and installed dependencies for offline t
 ## Visibility
 
 Keep general link sharing in mind. Anyone able to view the spreadsheet can see the totals and may also see the individual additions in the formula bar. Summit does not change sharing settings. No workbook URL or Google key is needed by the browser. Never upload local env files or use real expense data in public test fixtures.
+
+## Undo
+
+Deploy the updated script to the existing web app URL before deploying Convex and the UI. Undo looks up the most recent Summit addition and asks the owner to confirm its amount, category and month. It works across devices from the first add on this script version. It is a single step, with no history stack. Cancel keeps the expense and any draft on the keypad.
+
+Private script properties hold one receipt with the target, amount, cell type and formula fingerprints, plus the last 100 undone request IDs to reject late retries. The script verifies the receipt, sheet identity, layout and entire formula before restoring a blank, number or arithmetic formula. A mismatch stops the removal. Avoid manual edits while a send or removal is in flight. The script lock coordinates web app calls only. If a response is lost, check the cell before retrying.

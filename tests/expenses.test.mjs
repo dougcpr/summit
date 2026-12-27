@@ -1,8 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { categories, budgetMonth, destination, editAmount, toCents } from "../src/lib/expenses.js";
-import { postExpense, UnconfirmedWrite } from "../convex/expenseSheet.js";
+import {
+  latestExpense,
+  undoExpense,
+  UndoConflict,
+  postExpense,
+  UnconfirmedWrite,
+} from "../convex/expenseSheet.js";
 
 const entry = { period: "2027-04", category: "Groceries", cents: 420, requestId: randomUUID() };
 test("decimal keyboard, backspace, leading zero and cents precision", () => {
@@ -58,7 +64,18 @@ function mockSheet(t, options = {}) {
     col: 7,
     ...options,
   };
+  const formulas = new Map();
   const cell = {
+    clearContent() {
+      data.formula = "";
+      data.value = "";
+      data.writes++;
+    },
+    setValue(v) {
+      data.formula = "";
+      data.value = v;
+      data.writes++;
+    },
     getValue: () => data.value,
     getFormula: () => data.formula,
     isBlank: () => data.value === "" && !data.formula,
@@ -67,11 +84,13 @@ function mockSheet(t, options = {}) {
     setFormula(f) {
       assert.equal(data.locked, true);
       data.writes++;
-      data.formula = f;
-      data.value = Number(data.value) + 4.2;
+      if (data.formula) formulas.set(data.formula, data.value);
+      data.formula = data.normalize ? f.replace(/4\.20\+/g, "4.2+") : f;
+      data.value = formulas.get(f) ?? Number(data.value) + 4.2;
     },
   };
   const sheet = {
+    getSheetId: () => data.tab ?? 1,
     getRange(row, col) {
       if (row === 2 && col === data.col) return { getValue: () => data.header };
       if (row === data.row && col === 1) return { getValue: () => data.label };
@@ -81,7 +100,15 @@ function mockSheet(t, options = {}) {
   };
   const props = { FINANCE_WEBHOOK_SECRET: secret, FINANCE_SHEET_ID: "fixture" };
   const run = runInNewContext(code + "\ndoPost", {
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] }) },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: (k) => props[k],
+        setProperty: (k, v) => {
+          props[k] = v;
+        },
+        setProperties: (values) => Object.assign(props, values),
+      }),
+    },
     LockService: {
       getScriptLock: () => ({
         waitLock: () => {
@@ -97,6 +124,8 @@ function mockSheet(t, options = {}) {
       createTextOutput: (s) => ({ setMimeType: () => s }),
     },
     Utilities: {
+      DigestAlgorithm: { SHA_256: "sha256" },
+      computeDigest: (alg, s) => createHash(alg).update(s).digest(),
       Charset: { UTF_8: "utf8" },
       computeHmacSha256Signature: (s, k) => createHmac("sha256", k).update(s).digest(),
       base64Encode: (b) => b.toString("base64"),
@@ -206,4 +235,71 @@ test("wrong receipt or sign-in HTML cannot confirm a write", async (t) => {
   await assert.rejects(post(entry), UnconfirmedWrite);
   f.mock.mockImplementation(async () => new Response("<html>Sign in</html>"));
   await assert.rejects(post(entry), UnconfirmedWrite);
+});
+
+const last = () => latestExpense("fixture", url, secret);
+const undo = (item = entry) => undoExpense("fixture", url, secret, item.requestId);
+for (const initial of [
+  { value: "", formula: "" },
+  { value: 0, formula: "" },
+  { value: 12.31, formula: "" },
+  { value: 9, formula: "=9" },
+  { value: 14.8, formula: "=9.8+5" },
+]) {
+  test("undo restores " + JSON.stringify(initial) + " and blocks a delayed retry", async (t) => {
+    const d = mockSheet(t, { ...initial, normalize: true });
+    assert.equal(await last(), null);
+    await post(entry);
+    assert.deepEqual(await last(), entry);
+    d.drop = true;
+    await assert.rejects(undo(), UnconfirmedWrite);
+    await undo();
+    assert.equal(await last(), null);
+    await assert.rejects(post(entry));
+    assert.equal(d.writes, 2);
+    assert.equal(d.formula, initial.formula);
+    assert.equal(d.value, initial.value);
+    assert.equal(d.locked, false);
+  });
+}
+test("a later entry invalidates an open confirmation, preserving the prior formula on undo", async (t) => {
+  const d = mockSheet(t, { normalize: true });
+  await post(entry);
+  const first = d.formula;
+  const second = { ...entry, requestId: randomUUID() };
+  await post(second);
+  await post(entry);
+  assert.deepEqual(await last(), second);
+  await assert.rejects(undo(), UndoConflict);
+  assert.equal(d.value, 8.4);
+  await undo(second);
+  assert.equal(d.formula, first);
+  assert.equal(d.value, 4.2);
+  assert.equal(await last(), null);
+  await assert.rejects(undo(), UndoConflict);
+  assert.equal(d.writes, 3);
+});
+test("manual changes, sheet replacement, and moved rows prevent undo", async (t) => {
+  const d = mockSheet(t, { value: 12 });
+  await post(entry);
+  const before = d.formula;
+  d.formula = before.replace("12+", "10+2+");
+  await assert.rejects(undo(), UndoConflict);
+  d.formula = before;
+  d.tab = 2;
+  await assert.rejects(undo(), UndoConflict);
+  d.tab = 1;
+  d.label = "Home";
+  await assert.rejects(undo());
+  assert.equal(d.writes, 1);
+  assert.equal(d.formula, before);
+});
+test("undo never sends an amount or coordinates and rejects an unrelated receipt", async (t) => {
+  t.mock.method(globalThis, "fetch", async (_url, req) => {
+    const data = JSON.parse(JSON.parse(req.body).body);
+    assert.deepEqual(Object.keys(data).sort(), ["id", "op", "requestId", "time"]);
+    assert.equal(data.op, "undo");
+    return Response.json({ ok: true, undone: randomUUID() });
+  });
+  await assert.rejects(undo(), UnconfirmedWrite);
 });
