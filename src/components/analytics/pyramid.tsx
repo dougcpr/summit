@@ -1,87 +1,74 @@
-import { useQuery } from "convex/react";
-import { HandGrabbing, Hand, HandPalm } from "@phosphor-icons/react";
-import { api } from "@convex/_generated/api";
-import { colorMap, fadedColorMap, borderColorMap, gradeTextColor } from "../../lib/grades";
-import type { HoldType } from "../../lib/grades";
+import { gradeColors, type GripProgress } from "../../lib/grip-progress";
 
-const holdIcons: Record<HoldType, React.ElementType> = {
-  jug: HandGrabbing,
-  crimp: Hand,
-  sloper: HandPalm,
-};
-
-interface PyramidProps {
-  goalGrade: string;
-}
-
-export function Pyramid({ goalGrade }: PyramidProps) {
-  const data = useQuery(api.analytics.pyramid, { goalGrade });
-  const breakdown = useQuery(api.analytics.holdTypeBreakdown, { goalGrade });
-
-  if (!data) return <div className="h-[9rem]" />;
-
-  const totalClimbs = data.rows.reduce((sum, r) => sum + r.attempts, 0);
-
-  // Place each grip at the highest grade it was sent 3+ times in the last 90 days,
-  // so the icons reflect current form rather than all-time bests.
-  const holdsByGrade: Record<string, { type: HoldType; Icon: React.ElementType }[]> = {};
-  if (breakdown) {
-    for (const t of breakdown.types) {
-      if (!t.recentGrade) continue;
-      const type = t.type as HoldType;
-      (holdsByGrade[t.recentGrade] ??= []).push({ type, Icon: holdIcons[type] });
-    }
-  }
-
-  const activeRows = data.rows;
-  const maxSends = Math.max(...activeRows.map((r) => r.sends), 1);
-
+export function Pyramid({ progress }: { progress: GripProgress }) {
+  const { rows, activeDays, challenges, focus } = progress;
   return (
-    <div className="px-2">
+    <>
       <div className="flex items-center justify-between">
-        <span className="text-[10px] uppercase tracking-widest text-muted">Where I Am</span>
-        <span className="text-xs text-muted font-display">{totalClimbs} climbs</span>
+        <h2 className="text-xl font-bold">Climbing pyramid</h2>
+        <span className="rounded-full bg-[#e2ebd9] px-3 py-1 text-xs font-semibold text-[#36694d]">
+          {rows[0].label} goal
+        </span>
       </div>
-      <div className="flex flex-col gap-1">
-        {activeRows.map((row) => {
-          const barWidth = 20 + (row.sends / maxSends) * 80;
-          const fillPct = Math.min(100, (row.sends / row.target) * 100);
-          const gradeColor = colorMap[row.label] || "var(--color-border)";
-          const fadedColor = fadedColorMap[row.label] || "var(--color-border)";
-          const isGoal = row.label === goalGrade && row.sends === 0;
-          const holds = holdsByGrade[row.label] || [];
-          return (
-            <div key={row.label}>
+      <p className="mt-2 text-sm text-[#36694d]">
+        ● {activeDays} climbing {activeDays === 1 ? "day" : "days"} in the last 4 weeks
+      </p>
+      <section className="my-4 border-y border-border/15 py-4">
+        <div className="mb-3 flex justify-between text-xs text-[#59665e]">
+          <h3 className="uppercase font-semibold">All-time sends</h3>
+          <span>Sends / target</span>
+        </div>
+        <div className="flex flex-col items-center gap-1">
+          {rows.map(({ label, sends, target }, i) => {
+            const grade = rows.length - 1 - i;
+            const empty = i === 0 && sends === 0;
+            return (
               <div
-                className="h-[clamp(2rem,4.1vh,2.375rem)] rounded-lg flex items-center justify-center font-display text-sm transition-all overflow-hidden relative mx-auto"
+                key={label}
+                className="min-w-20 rounded-lg text-center text-[13px] leading-7 font-semibold"
                 style={{
-                  width: `${barWidth}%`,
-                  backgroundColor: isGoal ? "transparent" : fadedColor,
-                  color: isGoal ? "var(--color-border)" : gradeTextColor(row.label),
-                  border: isGoal ? "2px dashed var(--color-border)" : `2px solid ${borderColorMap[row.label] || gradeColor}`,
-                  minWidth: "3rem",
+                  width: 24 + (76 * i) / (rows.length - 1) + "%",
+                  backgroundColor: empty ? "transparent" : gradeColors[grade],
+                  border: empty ? "1px dashed #a64340" : undefined,
+                  color: empty ? "#a64340" : grade === 2 ? "#283b35" : "white",
                 }}
               >
-                {!isGoal && (
-                  <div
-                    className="absolute inset-y-0 left-0 rounded-l-md transition-all"
-                    style={{
-                      width: `${fillPct}%`,
-                      backgroundColor: gradeColor,
-                    }}
-                  />
-                )}
-                <span className="relative z-10 flex items-center gap-1">
-                  {row.label}: {row.sends}
-                  {holds.map(({ type, Icon }) => (
-                    <Icon key={type} size={14} weight="bold" />
-                  ))}
-                </span>
+                {label} &nbsp; {sends}/{target}
               </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+            );
+          })}
+        </div>
+      </section>
+      <section>
+        <div className="flex justify-between items-center mb-2">
+          <h3 className="text-lg font-semibold">Next grade by grip</h3>
+          <span className="text-xs text-[#59665e]">Last 90 days</span>
+        </div>
+        {challenges.map((g) => (
+          <div key={g.type} className="flex items-center justify-between py-2 text-sm font-medium">
+            <span className="flex items-center gap-2 w-19">
+              <span className="size-2 rounded-full" style={{ backgroundColor: g.color }} />
+              {g.label}
+            </span>
+            <span className="min-w-18">
+              {g.current ?? "—"} → {g.next ?? "Goal"}
+            </span>
+            <span className="flex gap-1.5" aria-hidden="true">
+              {[1, 2, 3].map((n) => (
+                <span
+                  key={n}
+                  className="size-3.5 rounded-full"
+                  style={{ backgroundColor: n <= g.count ? g.color : "#dfddcf" }}
+                />
+              ))}
+            </span>
+            <span>{g.count} / 3</span>
+          </div>
+        ))}
+        <p className="mt-2 rounded-lg bg-[#e1ead9] p-2 text-center text-sm font-semibold text-[#36694d]">
+          {focus}
+        </p>
+      </section>
+    </>
   );
 }
