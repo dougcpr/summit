@@ -31,8 +31,8 @@ test("only sends count toward a grade, and only the third marks a milestone", ()
   assert.equal(g.count, 2);
   assert.deepEqual(g.milestones, [{ grade: "V2", date: climb(12).climbedAt }]);
   const html = renderToStaticMarkup(createElement(Pyramid, { rows: p.rows }));
-  assert.match(html, /Climbing pyramid/);
-  assert.match(html, /Completions \/ attempts/);
+  assert.doesNotMatch(html, /Climbing pyramid|Completions \/ attempts|<h[23]/);
+  assert.match(html.replace(/<[^>]+>/g, " "), /V3\s+2\s+\(67%\)/);
   assert.doesNotMatch(html, /last 4 weeks|Next grade by grip|Slopers need/i);
   assert.match(render(HoldTypeTimeline, p), /Sloper V2/);
   assert.equal(p.rows[0].target, 1);
@@ -75,12 +75,15 @@ test("all grips at goal have no further challenge", () => {
   assert.match(p.focus, /reached V5/);
 });
 
-test("the V7 pyramid uses Log colors and counts completed and failed attempts", () => {
-  const { rows } = gripProgress([climb(1, "jug", "V6"), climb(0, "jug", "V6", false)], GOAL_GRADE, today);
-  assert.deepEqual(rows.map(r => r.label), ["V7", "V6", "V5", "V4", "V3", "V2", "V1", "V0"]);
+test("pyramid stops at V6 and distinguishes no attempts from zero completions", () => {
+  const { rows } = gripProgress([climb(1, "jug", "V6"), climb(0, "jug", "V6", false), climb(0, "jug", "V5", false), climb(1, "jug", "V7")], GOAL_GRADE, today);
   const html = renderToStaticMarkup(createElement(Pyramid, { rows }));
-  assert.doesNotMatch(html, /target|goal/i);
-  assert.match(html, /V6[^<]*1\/2/);
-  assert.match(html, /V7[^<]*0\/0/);
-  for (const { label } of rows) assert.ok(html.includes(colorMap[label]));
+  assert.doesNotMatch(html, /target|goal|V7/i);
+  const text = html.replace(/<[^>]+>/g, " ");
+  const grades = ["V6", "V5", "V4", "V3", "V2", "V1", "V0"];
+  assert.deepEqual(text.match(/V\d+/g), grades);
+  assert.match(text, /V6\s+1\s+\(50%\)/);
+  assert.match(text, /V5\s+0\s+\(0%\)/);
+  assert.match(text, /V4\s+0\s+\(—\)/);
+  for (const label of grades) assert.ok(html.includes(colorMap[label]));
 });
