@@ -1,218 +1,175 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { CaretLeft, CaretRight, Moon, Trophy } from "@phosphor-icons/react";
-import { GRADES, colorMap, gradeTextColor, COMPETITION_DATES } from "../../lib/grades";
-import { TrainingIcons, TRAINING_ICON } from "./training-icons";
+import { CaretLeft, CaretRight, FlagCheckered, Mountains, Trophy } from "@phosphor-icons/react";
+import { ACTIVITIES, type ActivityType } from "../../lib/activities";
+import { getDateKey } from "../../lib/dates";
+import { COMPETITION_DATES } from "../../lib/grades";
+import { journeyActivity, monthDays, monthStart } from "../../lib/journey";
 
-// Uses CSS variable so it responds to dark mode
-const EMPTY_COLOR = "var(--color-neutral-bg)";
-const SINGLE_CLIMB_COLOR = "rgba(49, 95, 141, 0.8)";
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const DAY_HEADERS = ["S", "M", "T", "W", "T", "F", "S"];
+const colors: Record<ActivityType | "climbing", string> = {
+  climbing: "#36648a",
+  strength: "#42745b",
+  fingerboard: "#ae5732",
+  walking: "#94661a",
+  basketball: "#77609a",
+  volleyball: "#a34270",
+  skateboarding: "#167975",
+};
+const activities = [
+  { type: "climbing" as const, label: "Climbing", icon: Mountains },
+  ...ACTIVITIES,
+];
+const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
+const dayCount = (n: number) => n + (n === 1 ? " active day" : " active days");
 
-interface HeatmapEntry {
-  date: string;   // "YYYY-MM-DD"
-  count: number;  // 1-based weighted average grade index
-}
-
-function getDaysInMonth(year: number, month: number): number {
-  return new Date(year, month + 1, 0).getDate();
-}
-
-function getFirstDayOfMonth(year: number, month: number): number {
-  return new Date(year, month, 1).getDay();
-}
-
-interface TrainingEntry {
-  date: string;  // "YYYY-MM-DD"
-  count: number;
-  types: string[];
-}
-
-export function YearCalendar({
+export function JourneyCalendar({
   data,
-  trainingData = [],
+  trainingData,
   goalDate,
-  singleColor = false,
 }: {
-  data: HeatmapEntry[];
-  trainingData?: TrainingEntry[];
-  goalDate?: string | null;
-  singleColor?: boolean;
+  data: { date: string; count: number }[];
+  trainingData: { date: string; types: string[] }[];
+  goalDate: string | null;
 }) {
   const navigate = useNavigate();
   const now = new Date();
-  const currentYear = now.getFullYear();
-  const todayStr = `${currentYear}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-
-  // Determine earliest date/year from data
-  const sortedDates = data.map((d) => d.date).sort();
-  const earliestDate = sortedDates.length > 0 ? sortedDates[0] : todayStr;
-  const earliestYear = sortedDates.length > 0 ? parseInt(earliestDate.substring(0, 4), 10) : currentYear;
-
-  const [selectedYear, setSelectedYear] = useState(currentYear);
-
-  // Build lookup map for selected year
-  const dayMap = new Map<string, number>();
-  for (const entry of data) {
-    if (entry.date.startsWith(String(selectedYear))) {
-      dayMap.set(entry.date, entry.count);
-    }
-  }
-
-  const trainingMap = new Map<string, string[]>();
-  for (const entry of trainingData) {
-    if (entry.date.startsWith(String(selectedYear))) {
-      trainingMap.set(entry.date, entry.types ?? []);
-    }
-  }
-
-  const compDates = new Set(COMPETITION_DATES.map((c) => c.date));
-
-  const canGoBack = selectedYear > earliestYear;
-  const canGoForward = selectedYear < currentYear;
+  const today = getDateKey(now);
+  const [month, setMonth] = useState(() => monthStart(now));
+  const [filter, setFilter] = useState<string | null>(null);
+  const current = month.getTime() === monthStart(now).getTime();
+  const { days, totals, start, active } = journeyActivity(data, trainingData, now);
+  const dates = monthDays(month);
+  const visible = activities.filter((a) => totals.has(a.type));
+  const matches = (date: string) => (filter ? days.get(date)?.has(filter) : days.has(date));
+  const selected = activities.find((a) => a.type === filter);
+  const title = monthLabel.format(month);
 
   return (
-    <div>
-      {/* Year navigation */}
-      <div className="flex items-center justify-center gap-4 mb-1">
+    <div style={{ fontFamily: "Inter, sans-serif", color: "#283b35" }}>
+      <div className="flex justify-between items-center mb-3">
         <button
-          onClick={() => canGoBack && setSelectedYear((y) => y - 1)}
-          className={`p-2 -m-1 ${canGoBack ? "opacity-50 hover:opacity-100" : "opacity-15 cursor-default"}`}
-          disabled={!canGoBack}
+          aria-label="Previous month"
+          className="p-3"
+          onClick={() => setMonth((m) => monthStart(m, -1))}
         >
           <CaretLeft size={20} weight="bold" />
         </button>
-        <span className="text-xs font-display tracking-widest text-muted border border-border/20 rounded-full px-3 py-0.5">
-          {selectedYear}
-        </span>
+        <h2 aria-live="polite" className="text-lg font-semibold">
+          {title}
+        </h2>
         <button
-          onClick={() => canGoForward && setSelectedYear((y) => y + 1)}
-          className={`p-2 -m-1 ${canGoForward ? "opacity-50 hover:opacity-100" : "opacity-15 cursor-default"}`}
-          disabled={!canGoForward}
+          aria-label="Next month"
+          className="p-3 disabled:opacity-25"
+          disabled={current}
+          onClick={() => setMonth((m) => monthStart(m, 1))}
         >
           <CaretRight size={20} weight="bold" />
         </button>
       </div>
-
-      {/* 3x4 month grid */}
-      <div className="grid grid-cols-2 gap-x-2 gap-y-1">
-        {MONTH_NAMES.map((monthName, monthIdx) => {
-          // Hide months before the earliest recorded date
-          const monthEnd = `${selectedYear}-${String(monthIdx + 1).padStart(2, "0")}-${String(getDaysInMonth(selectedYear, monthIdx)).padStart(2, "0")}`;
-          if (monthEnd < earliestDate) return null;
-
-          const daysInMonth = getDaysInMonth(selectedYear, monthIdx);
-          const firstDay = getFirstDayOfMonth(selectedYear, monthIdx);
-          const isCurrentMonth = selectedYear === currentYear && monthIdx === now.getMonth();
-
+      <section className="border-y border-border/15 py-4">
+        <div className="flex justify-between items-baseline">
+          <h3 className="text-xl font-semibold">Last 4 weeks</h3>
+          <span className="text-sm font-semibold text-[#42745b]">{dayCount(active)}</span>
+        </div>
+        <p className="my-2 text-sm text-[#65746e]">
+          {shortDate.format(start)} – {shortDate.format(now)}
+        </p>
+        {!visible.length && <p className="text-sm">Tap a date below to log your first activity.</p>}
+        {visible.map(({ type, label, icon: Icon }) => {
+          const count = totals.get(type) ?? 0;
           return (
-            <div key={monthName} className={`border border-border/15 rounded-md px-1 py-0.5${isCurrentMonth ? " border-border/40" : ""}`}>
-              <div className="text-[6px] uppercase tracking-wider text-muted text-center mb-0.5 font-bold">
-                {monthName}
-              </div>
-              {/* Day-of-week headers */}
-              <div className="grid grid-cols-7 gap-[1px] mb-px">
-                {DAY_HEADERS.map((d, i) => (
-                  <div key={i} className="text-[4px] text-center text-muted/60">
-                    {d}
-                  </div>
+            <button
+              key={type}
+              aria-pressed={filter === type}
+              aria-label={label + ", " + dayCount(count) + ", filter calendar"}
+              onClick={() => setFilter(filter === type ? null : type)}
+              className="grid w-full grid-cols-[minmax(7.5rem,38%)_1fr_2rem] items-center min-h-9 rounded-lg text-sm aria-pressed:bg-primary/15"
+            >
+              <span className="flex items-center gap-2 font-medium">
+                <Icon size={19} weight="bold" color={colors[type]} />
+                {label}
+              </span>
+              <span className="flex gap-px" aria-hidden="true">
+                {Array.from({ length: 28 }, (_, i) => (
+                  <span
+                    key={i}
+                    className="h-3 flex-1 rounded-sm"
+                    style={{ backgroundColor: i < count ? colors[type] : "#e2dfd1" }}
+                  />
                 ))}
-              </div>
-              {/* Day cells */}
-              <div className="grid grid-cols-7 gap-[1px]">
-                {/* Blank offset cells */}
-                {Array.from({ length: firstDay }).map((_, i) => (
-                  <div key={`blank-${i}`} className="aspect-square" />
-                ))}
-                {/* Day cells */}
-                {Array.from({ length: daysInMonth }).map((_, dayIdx) => {
-                  const day = dayIdx + 1;
-                  const dateStr = `${selectedYear}-${String(monthIdx + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-                  const count = dayMap.get(dateStr);
-                  const isFuture = dateStr > todayStr;
-                  const isGoalDate = goalDate === dateStr;
-                  const isCompDate = compDates.has(dateStr);
-                  const isToday = dateStr === todayStr;
-                  const trainingInfo = trainingMap.get(dateStr);
-                  const hasTraining = trainingInfo !== undefined && trainingInfo.length > 0;
-                  const hasClimb = count !== undefined && count > 0;
-
-                  let bg = EMPTY_COLOR;
-                  let border = "none";
-                  let boxShadow: string | undefined;
-                  let iconColor = TRAINING_ICON;
-
-                  if (isToday) {
-                    border = "2px solid var(--color-border)";
-                  }
-
-                  const isRest = !isFuture && !hasClimb && !hasTraining && dateStr >= earliestDate && dateStr <= todayStr;
-
-                  if (isFuture) {
-                    bg = "rgba(128,128,128,0.08)";
-                  } else if (hasClimb) {
-                    const grade = GRADES[count - 1];
-                    if (grade) {
-                      bg = singleColor ? SINGLE_CLIMB_COLOR : colorMap[grade];
-                    iconColor = singleColor ? "white" : gradeTextColor(grade);
-                      if (!isToday) {
-                        border = "1px solid rgba(128,128,128,0.15)";
-                      }
-                    }
-                  }
-                  // Activity icons render on top of the fill (or the empty cell),
-                  // so a climb day with other activities shows both.
-
-                  let backgroundImage: string | undefined;
-                  let backgroundSize: string | undefined;
-
-                  // Checkered flag pattern for goal date
-                  if (isGoalDate) {
-                    backgroundImage = `
-                      repeating-conic-gradient(
-                        var(--color-border) 0% 25%,
-                        var(--color-neutral-bg) 0% 50%
-                      )`;
-                    backgroundSize = "4px 4px";
-                    bg = "transparent";
-                    border = "none";
-                    boxShadow = "inset 0 0 0 1px rgba(202, 164, 43, 0.9)";
-                  }
-
-                  // Competition date styling
-                  if (isCompDate && !isGoalDate) {
-                    bg = "rgba(228, 196, 77, 0.25)";
-                    if (!isToday) {
-                      border = "1px solid rgba(202, 164, 43, 0.6)";
-                    }
-                  }
-
-                  return (
-                    <div
-                      key={day}
-                      className={`relative aspect-square rounded-[2px] flex items-center justify-center${!isFuture ? " cursor-pointer hover:ring-1 hover:ring-border/50" : ""}`}
-                      style={{
-                        backgroundColor: bg,
-                        backgroundImage,
-                        backgroundSize,
-                        border,
-                        boxShadow,
-                        boxSizing: "border-box",
-                      }}
-                      onClick={!isFuture ? () => navigate({ to: "/log", search: { date: dateStr } }) : undefined}
-                    >
-                      {isCompDate && !isGoalDate && <Trophy size={6} weight="fill" className="opacity-60" style={{ color: "rgba(202, 164, 43, 1)" }} />}
-                      {isRest && !isCompDate && <Moon size={6} weight="fill" className="opacity-20" />}
-                      {hasTraining && !isCompDate && !isGoalDate && !isFuture && <TrainingIcons types={trainingInfo} size={12} color={iconColor} />}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+              </span>
+              <span className="text-right tabular-nums">{count}d</span>
+            </button>
           );
         })}
-      </div>
+      </section>
+      <section aria-label={title} className="pt-4">
+        <div className="flex items-center justify-between mb-3">
+          {current ? (
+            <h3 className="font-semibold">This month</h3>
+          ) : (
+            <button
+              className="text-sm underline underline-offset-4"
+              onClick={() => setMonth(monthStart(now))}
+            >
+              Back to today
+            </button>
+          )}
+          <span aria-live="polite" className="text-sm">
+            {selected && selected.label + " · "}
+            {dayCount(dates.filter(matches).length)}
+          </span>
+        </div>
+        <div className="grid grid-cols-7 text-center">
+          {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((day) => (
+            <span key={day} className="text-xs text-[#65746e] pb-1">
+              {day}
+            </span>
+          ))}
+          {dates.map((date, i) => {
+            const isToday = date === today;
+            const goal = date === goalDate;
+            const comp = COMPETITION_DATES.some((c) => c.date === date);
+            const logged = visible.filter((a) => days.get(date)?.has(a.type));
+            const dots = logged.filter((a) => !filter || a.type === filter);
+            return (
+              <button
+                key={date}
+                disabled={date > today}
+                aria-current={isToday ? "date" : undefined}
+                aria-label={[
+                  date,
+                  ...logged.map((a) => a.label),
+                  goal && "Goal",
+                  comp && "Competition",
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+                style={{ gridColumnStart: i === 0 ? month.getDay() + 1 : undefined }}
+                onClick={() => navigate({ to: "/log", search: { date } })}
+                className={`relative flex h-11 flex-col items-center justify-center rounded-xl disabled:opacity-45 enabled:hover:ring-1 ${isToday ? "bg-[#283b35] text-white" : matches(date) ? "font-semibold" : "text-[#65746e]"}`}
+              >
+                {i + 1}
+                <span className="flex gap-0.5 h-2 items-center">
+                  {dots.map((a) => (
+                    <span
+                      key={a.type}
+                      className="size-1 rounded-full"
+                      style={{
+                        backgroundColor: colors[a.type],
+                        boxShadow: isToday ? "0 0 0 1px white" : undefined,
+                      }}
+                    />
+                  ))}
+                </span>
+                {goal && <FlagCheckered className="absolute top-0 right-0" size={12} />}
+                {comp && <Trophy className="absolute top-0 left-0" size={12} weight="fill" />}
+              </button>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
