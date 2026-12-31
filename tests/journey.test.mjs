@@ -21,24 +21,27 @@ test("end-of-month navigation never skips February", () => {
   }
 });
 
-test("rolling 28 days count distinct dates and keep older logs for browsing", () => {
-  const { days, active, totals, start } = journeyActivity(
+test("switching months counts distinct days per activity and excludes future logs", () => {
+  const today = new Date(2026, 0, 1);
+  const summary = offset => journeyActivity(
     [{ date: "2025-12-31", count: 3 }],
     [
-      { date: "2025-12-04", types: ["walking"] },
-      { date: "2025-12-05", types: ["strength"] },
+      { date: "2025-12-01", types: ["walking"] },
       { date: "2025-12-31", types: ["strength", "strength", "walking"] },
       { date: "2026-01-01", types: ["walking"] },
       { date: "2026-01-02", types: ["walking"] },
     ],
-    new Date(2026, 0, 1),
+    monthStart(today, offset),
+    today,
   );
-  assert.equal(getDateKey(start), "2025-12-05");
-  assert.equal(active, 3);
-  assert.equal(totals.get("walking"), 2);
-  assert.equal(totals.get("strength"), 2);
-  assert.equal(totals.get("climbing"), 1);
-  assert.equal(days.get("2025-12-31").size, 3);
-  assert.ok(days.has("2025-12-04"));
-  assert.ok(!days.has("2026-01-02"));
+  const december = summary(-1);
+  assert.equal(december.active, 2);
+  assert.equal(december.totals.get("walking"), 2);
+  assert.equal(december.totals.get("strength"), 1);
+  assert.equal(december.totals.get("climbing"), 1);
+  assert.equal(december.days.get("2025-12-31").size, 3);
+  const january = summary(0);
+  assert.equal(january.active, 1);
+  assert.deepEqual([...january.totals], [["walking", 1]]);
+  assert.equal(summary(-2).active, 0);
 });

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { gripProgress } from "../src/lib/grip-progress.js";
+import { GOAL_GRADE, colorMap } from "../src/lib/grades.js";
 import { Pyramid } from "../src/components/analytics/pyramid.js";
 import { HoldTypeTimeline } from "../src/components/analytics/hold-type-timeline.js";
 
@@ -29,7 +30,10 @@ test("only sends count toward a grade, and only the third marks a milestone", ()
   assert.equal(g.next, "V3");
   assert.equal(g.count, 2);
   assert.deepEqual(g.milestones, [{ grade: "V2", date: climb(12).climbedAt }]);
-  assert.match(render(Pyramid, p), /Slopers need 1 more send at V3/);
+  const html = renderToStaticMarkup(createElement(Pyramid, { rows: p.rows }));
+  assert.match(html, /Climbing pyramid/);
+  assert.match(html, /Completions \/ attempts/);
+  assert.doesNotMatch(html, /last 4 weeks|Next grade by grip|Slopers need/i);
   assert.match(render(HoldTypeTimeline, p), /Sloper V2/);
   assert.equal(p.rows[0].target, 1);
   assert.equal(p.rows.at(-1).target, 64);
@@ -69,4 +73,14 @@ test("all grips at goal have no further challenge", () => {
   );
   assert.ok(p.challenges.every((g) => g.next === null && g.count === 3));
   assert.match(p.focus, /reached V5/);
+});
+
+test("the V7 pyramid uses Log colors and counts completed and failed attempts", () => {
+  const { rows } = gripProgress([climb(1, "jug", "V6"), climb(0, "jug", "V6", false)], GOAL_GRADE, today);
+  assert.deepEqual(rows.map(r => r.label), ["V7", "V6", "V5", "V4", "V3", "V2", "V1", "V0"]);
+  const html = renderToStaticMarkup(createElement(Pyramid, { rows }));
+  assert.doesNotMatch(html, /target|goal/i);
+  assert.match(html, /V6[^<]*1\/2/);
+  assert.match(html, /V7[^<]*0\/0/);
+  for (const { label } of rows) assert.ok(html.includes(colorMap[label]));
 });

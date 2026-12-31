@@ -3,23 +3,22 @@ import { useNavigate } from "@tanstack/react-router";
 import { CaretLeft, CaretRight, FlagCheckered, Mountains, Trophy } from "@phosphor-icons/react";
 import { ACTIVITIES, type ActivityType } from "../../lib/activities";
 import { getDateKey } from "../../lib/dates";
-import { COMPETITION_DATES } from "../../lib/grades";
+import { colorMap, COMPETITION_DATES } from "../../lib/grades";
 import { journeyActivity, monthDays, monthStart } from "../../lib/journey";
 
 const colors: Record<ActivityType | "climbing", string> = {
-  climbing: "#36648a",
-  strength: "#42745b",
-  fingerboard: "#ae5732",
-  walking: "#94661a",
-  basketball: "#77609a",
-  volleyball: "#a34270",
-  skateboarding: "#167975",
+  climbing: colorMap.V1,
+  strength: colorMap.V0,
+  fingerboard: colorMap.V4,
+  walking: colorMap.V2,
+  basketball: colorMap.V6,
+  volleyball: colorMap.V3,
+  skateboarding: colorMap.V7,
 };
 const activities = [
   { type: "climbing" as const, label: "Climbing", icon: Mountains },
   ...ACTIVITIES,
 ];
-const shortDate = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
 const monthLabel = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
 const dayCount = (n: number) => n + (n === 1 ? " active day" : " active days");
 
@@ -36,11 +35,12 @@ export function JourneyCalendar({
   const now = new Date();
   const today = getDateKey(now);
   const [month, setMonth] = useState(() => monthStart(now));
-  const [filter, setFilter] = useState<string | null>(null);
+  const [preferredFilter, setFilter] = useState<string | null>(null);
   const current = month.getTime() === monthStart(now).getTime();
-  const { days, totals, start, active } = journeyActivity(data, trainingData, now);
+  const { days, totals, active } = journeyActivity(data, trainingData, month, now);
   const dates = monthDays(month);
   const visible = activities.filter((a) => totals.has(a.type));
+  const filter = preferredFilter && totals.has(preferredFilter) ? preferredFilter : null;
   const matches = (date: string) => (filter ? days.get(date)?.has(filter) : days.has(date));
   const selected = activities.find((a) => a.type === filter);
   const title = monthLabel.format(month);
@@ -68,14 +68,11 @@ export function JourneyCalendar({
         </button>
       </div>
       <section className="border-y border-border/15 py-4">
-        <div className="flex justify-between items-baseline">
-          <h3 className="text-xl font-semibold">Last 4 weeks</h3>
+        <div className="flex justify-between items-baseline mb-2">
+          <h3 className="text-xl font-semibold">{month.toLocaleString("en-US", { month: "long" })} activity</h3>
           <span className="text-sm font-semibold text-[#42745b]">{dayCount(active)}</span>
         </div>
-        <p className="my-2 text-sm text-[#65746e]">
-          {shortDate.format(start)} – {shortDate.format(now)}
-        </p>
-        {!visible.length && <p className="text-sm">Tap a date below to log your first activity.</p>}
+        {!visible.length && <p className="text-sm">No activity logged this month.</p>}
         {visible.map(({ type, label, icon: Icon }) => {
           const count = totals.get(type) ?? 0;
           return (
@@ -91,9 +88,9 @@ export function JourneyCalendar({
                 {label}
               </span>
               <span className="flex gap-px" aria-hidden="true">
-                {Array.from({ length: 28 }, (_, i) => (
+                {dates.map((date, i) => (
                   <span
-                    key={i}
+                    key={date}
                     className="h-3 flex-1 rounded-sm"
                     style={{ backgroundColor: i < count ? colors[type] : "#e2dfd1" }}
                   />

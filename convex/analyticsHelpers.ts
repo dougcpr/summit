@@ -1,3 +1,4 @@
+export const GOAL_GRADE = "V7";
 export const GRADES = ["V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "V9", "V10"];
 
 export function gradeIdx(grade: string): number {

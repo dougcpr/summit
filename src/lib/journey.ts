@@ -15,24 +15,23 @@ export function monthDays(month: Date) {
 export function journeyActivity(
   climbs: { date: string; count: number }[],
   training: { date: string; types: string[] }[],
+  month: Date,
   today: Date,
 ) {
+  const from = getDateKey(monthStart(month));
+  const next = getDateKey(monthStart(month, 1));
   const end = getDateKey(today);
-  const start = new Date(today);
-  start.setDate(start.getDate() - 27);
-  const from = getDateKey(start);
   const days = new Map<string, Set<string>>();
   const totals = new Map<string, number>();
   function record(date: string, type: string) {
-    if (date > end) return;
+    if (date < from || date >= next || date > end) return;
     const types = days.get(date) ?? new Set<string>();
     if (types.has(type)) return;
     types.add(type);
     days.set(date, types);
-    totals.set(type, (totals.get(type) ?? 0) + Number(date >= from));
+    totals.set(type, (totals.get(type) ?? 0) + 1);
   }
   for (const { date, count } of climbs) if (count > 0) record(date, "climbing");
   for (const { date, types } of training) for (const type of types) record(date, type);
-  const active = Array.from(days.keys()).filter((date) => date >= from).length;
-  return { days, totals, start, active };
+  return { days, totals, active: days.size };
 }

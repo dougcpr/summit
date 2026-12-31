@@ -1,11 +1,9 @@
 import { useQuery, useMutation } from "convex/react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@convex/_generated/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { GOAL_GRADE } from "../lib/grades";
-import { gripProgress } from "../lib/grip-progress";
 import { Pyramid } from "../components/analytics/pyramid";
-import { HoldTypeTimeline } from "../components/analytics/hold-type-timeline";
 import { RecentMonths } from "../components/analytics/recent-months";
 import { CONSISTENCY_BLUE_CHANGE_EVENT, getConsistencyBluePreference } from "../lib/preferences";
 
@@ -30,15 +28,7 @@ function AnalyticsPage() {
 
   const heatmap = useQuery(api.analytics.heatmapData);
   const trainingData = useQuery(api.analytics.trainingByDate);
-  const climbs = useQuery(api.climbs.getAll);
-  const [today, setToday] = useState(() => new Date());
-  useEffect(() => {
-    const next = new Date(today);
-    next.setHours(24, 0, 0, 0);
-    const timer = setTimeout(() => setToday(new Date()), next.getTime() - Date.now());
-    return () => clearTimeout(timer);
-  }, [today]);
-  const progress = useMemo(() => climbs && gripProgress(climbs, GOAL_GRADE, today), [climbs, today]);
+  const progress = useQuery(api.analytics.pyramid, { goalGrade: GOAL_GRADE });
   const isEmpty = heatmap && heatmap.length < 10;
 
   if (heatmap && isEmpty) {
@@ -60,13 +50,10 @@ function AnalyticsPage() {
       style={{ height: "calc(100dvh - 4rem - env(safe-area-inset-bottom))" }}
     >
       {progress && (
-        <div className="px-2 pt-2 text-[#283b35]" style={{ fontFamily: "Inter, sans-serif" }}>
-          <Pyramid progress={progress} />
-          <HoldTypeTimeline progress={progress} />
+        <div className="px-2 pt-2 text-border" style={{ fontFamily: "Inter, sans-serif" }}>
+          <Pyramid rows={progress.rows} />
         </div>
       )}
-
-      <hr className="border-border/15 my-[clamp(0.375rem,1vh,0.75rem)]" />
 
       {/* Consistency */}
       <div className="text-[10px] uppercase tracking-widest text-muted">

@@ -53,7 +53,7 @@ export const holdTypeConfig: Record<HoldType, { label: string; letter: string; c
   sloper: { label: "Sloper", letter: "S", color: "var(--color-tertiary)", bgColor: "rgba(106, 153, 78, 0.35)" },
 };
 
-export const GOAL_GRADE = "V5";
+export { GOAL_GRADE } from "../../convex/analyticsHelpers";
 
 export const COMPETITION_DATES = [
   { date: "2026-05-15", label: "Comp" },

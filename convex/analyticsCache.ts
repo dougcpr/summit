@@ -2,6 +2,7 @@ import { internalMutation, mutation } from "./_generated/server";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import {
+  GOAL_GRADE,
   computePyramid,
   computeHeatmapData,
   computeHoldTypeBreakdown,
@@ -46,7 +47,7 @@ export async function getGoalGradeFromCache(ctx: { db: any }, userId: string): P
     const match = entry.queryKey.match(/^v\d+:pyramid:(.+)$/);
     if (match) return match[1];
   }
-  return "V5";
+  return GOAL_GRADE;
 }
 
 export const recompute = internalMutation({

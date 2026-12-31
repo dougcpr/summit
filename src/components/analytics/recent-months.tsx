@@ -4,7 +4,6 @@ import { GRADES, colorMap, gradeTextColor } from "../../lib/grades";
 import { TrainingIcons, TRAINING_ICON } from "./training-icons";
 
 const EMPTY_COLOR = "var(--color-neutral-bg)";
-const SINGLE_CLIMB_COLOR = "rgba(49, 95, 141, 0.8)";
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAY_HEADERS = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -56,30 +55,26 @@ export function RecentMonths({
     trainingMap.set(entry.date, entry.types ?? []);
   }
 
-  // Previous month and current month
-  const prevMonth = currentMonth === 0 ? 11 : currentMonth - 1;
-  const prevYear = currentMonth === 0 ? currentYear - 1 : currentYear;
-
-  const months = [
-    { year: prevYear, month: prevMonth, isCurrent: false },
-    { year: currentYear, month: currentMonth, isCurrent: true },
-  ];
+  const months = Array.from({ length: 4 }, (_, i) => {
+    const date = new Date(currentYear, currentMonth - 3 + i, 1);
+    return { year: date.getFullYear(), month: date.getMonth(), isCurrent: i === 3 };
+  });
 
   return (
-    <div className="grid grid-cols-2 gap-x-3">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-2">
       {months.map(({ year, month, isCurrent }) => {
         const daysInMonth = getDaysInMonth(year, month);
         const firstDay = getFirstDayOfMonth(year, month);
 
         return (
           <div key={`${year}-${month}`} className={`border border-border/15 rounded-md px-1.5 py-1${isCurrent ? " border-border/40" : ""}`}>
-            <div className="text-[8px] uppercase tracking-wider text-muted text-center mb-1 font-bold">
+            <div className="text-[10px] uppercase tracking-wider text-muted text-center mb-1 font-bold">
               {MONTH_NAMES[month]}
             </div>
             {/* Day-of-week headers */}
             <div className="grid grid-cols-7 gap-[2px] mb-0.5">
               {DAY_HEADERS.map((d, i) => (
-                <div key={i} className="text-[6px] text-center text-muted/60">
+                <div key={i} className="text-[8px] text-center text-muted/60">
                   {d}
                 </div>
               ))}
@@ -111,10 +106,10 @@ export function RecentMonths({
                 if (isFuture) {
                   bg = "rgba(128,128,128,0.08)";
                 } else if (hasClimb) {
-                  const grade = GRADES[count - 1];
+                  const grade = singleColor ? "V1" : GRADES[count - 1];
                   if (grade) {
-                    bg = singleColor ? SINGLE_CLIMB_COLOR : colorMap[grade];
-                    iconColor = singleColor ? "white" : gradeTextColor(grade);
+                    bg = colorMap[grade];
+                    iconColor = gradeTextColor(grade);
                     if (!isToday) {
                       border = "1px solid rgba(128,128,128,0.15)";
                     }
