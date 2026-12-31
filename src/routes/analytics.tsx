@@ -11,6 +11,8 @@ export const Route = createFileRoute("/analytics")({
   component: AnalyticsPage,
 });
 
+const sectionHeading = "text-[10px] uppercase tracking-widest text-muted";
+
 function AnalyticsPage() {
   const ensureCache = useMutation(api.analyticsCache.ensureCache);
   useEffect(() => { ensureCache({ goalGrade: GOAL_GRADE }); }, [ensureCache]);
@@ -50,15 +52,15 @@ function AnalyticsPage() {
       style={{ height: "calc(100dvh - 4rem - env(safe-area-inset-bottom))" }}
     >
       {progress && (
-        <div className="px-2 pt-2 text-border" style={{ fontFamily: "Inter, sans-serif" }}>
-          <Pyramid rows={progress.rows} />
-        </div>
+        <>
+          <h2 className={sectionHeading}>Pyramid</h2>
+          <div className="px-2 text-border" style={{ fontFamily: "Inter, sans-serif" }}>
+            <Pyramid rows={progress.rows} />
+          </div>
+        </>
       )}
 
-      {/* Consistency */}
-      <div className="text-[10px] uppercase tracking-widest text-muted">
-        Consistency
-      </div>
+      <h2 className={sectionHeading}>Consistency</h2>
       {heatmap && <RecentMonths data={heatmap} trainingData={trainingData ?? []} singleColor={consistencyBlue} />}
     </div>
   );

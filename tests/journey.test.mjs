@@ -1,4 +1,3 @@
-// Compile alongside dates.ts with the same CommonJS test setup as tests/finance.sh.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { monthDays, monthStart, journeyActivity } from "../src/lib/journey.js";

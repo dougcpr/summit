@@ -1,7 +1,6 @@
-import { useFinance } from "../lib/use-finance";
 import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
 import { useClerk } from "@clerk/clerk-react";
-import { Wallet, PencilSimple, CalendarDots, ChartBar, SignOut } from "@phosphor-icons/react";
+import { PencilSimple, CalendarDots, ChartBar, SignOut } from "@phosphor-icons/react";
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -9,7 +8,6 @@ export const Route = createRootRoute({
 
 function RootLayout() {
   const { signOut } = useClerk();
-  const finance = useFinance();
 
   return (
     <div className="flex flex-col md:flex-row min-h-dvh bg-neutral-bg">
@@ -40,17 +38,6 @@ function RootLayout() {
         >
           <CalendarDots size={24} weight="bold" />
         </Link>
-        {finance && (
-          <Link
-            to="/finance"
-            aria-label="Finance"
-            className="flex flex-col items-center p-2 rounded-lg text-sm"
-            activeProps={{ className: "text-primary bg-primary/10" }}
-            inactiveProps={{ className: "text-border/50 hover:text-border" }}
-          >
-            <Wallet size={24} weight="bold" />
-          </Link>
-        )}
         <div className="flex-1" />
         <button
           onClick={() => signOut()}
@@ -94,18 +81,6 @@ function RootLayout() {
           <CalendarDots size={24} weight="bold" />
           <span>Journey</span>
         </Link>
-        {finance && (
-          <Link
-            to="/finance"
-            aria-label="Finance"
-            className="flex-1 flex flex-col items-center py-2 text-sm"
-            activeProps={{ className: "text-primary" }}
-            inactiveProps={{ className: "text-border/50" }}
-          >
-            <Wallet size={24} weight="bold" />
-            <span>Finance</span>
-          </Link>
-        )}
         <button
           onClick={() => signOut()}
           className="flex-1 flex flex-col items-center py-2 text-sm text-border/50"

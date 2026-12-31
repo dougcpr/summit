@@ -12,8 +12,6 @@ import type * as analytics from "../analytics.js";
 import type * as analyticsCache from "../analyticsCache.js";
 import type * as analyticsHelpers from "../analyticsHelpers.js";
 import type * as climbs from "../climbs.js";
-import type * as finance from "../finance.js";
-import type * as sendExpense from "../sendExpense.js";
 import type * as migrations from "../migrations.js";
 import type * as notes from "../notes.js";
 import type * as training from "../training.js";
@@ -29,8 +27,6 @@ declare const fullApi: ApiFromModules<{
   analyticsCache: typeof analyticsCache;
   analyticsHelpers: typeof analyticsHelpers;
   climbs: typeof climbs;
-  finance: typeof finance;
-  sendExpense: typeof sendExpense;
   migrations: typeof migrations;
   notes: typeof notes;
   training: typeof training;
