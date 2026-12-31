@@ -1,8 +1,9 @@
 import { useQuery, useMutation } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "@convex/_generated/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { GOAL_GRADE } from "../lib/grades";
+import { gripProgress } from "../lib/grip-progress";
 import { Pyramid } from "../components/analytics/pyramid";
 import { HoldTypeTimeline } from "../components/analytics/hold-type-timeline";
 import { RecentMonths } from "../components/analytics/recent-months";
@@ -14,7 +15,7 @@ export const Route = createFileRoute("/analytics")({
 
 function AnalyticsPage() {
   const ensureCache = useMutation(api.analyticsCache.ensureCache);
-  useEffect(() => { ensureCache({ goalGrade: GOAL_GRADE }); }, [GOAL_GRADE]);
+  useEffect(() => { ensureCache({ goalGrade: GOAL_GRADE }); }, [ensureCache]);
   const [consistencyBlue, setConsistencyBlue] = useState(getConsistencyBluePreference);
 
   useEffect(() => {
@@ -29,6 +30,15 @@ function AnalyticsPage() {
 
   const heatmap = useQuery(api.analytics.heatmapData);
   const trainingData = useQuery(api.analytics.trainingByDate);
+  const climbs = useQuery(api.climbs.getAll);
+  const [today, setToday] = useState(() => new Date());
+  useEffect(() => {
+    const next = new Date(today);
+    next.setHours(24, 0, 0, 0);
+    const timer = setTimeout(() => setToday(new Date()), next.getTime() - Date.now());
+    return () => clearTimeout(timer);
+  }, [today]);
+  const progress = useMemo(() => climbs && gripProgress(climbs, GOAL_GRADE, today), [climbs, today]);
   const isEmpty = heatmap && heatmap.length < 10;
 
   if (heatmap && isEmpty) {
@@ -49,15 +59,12 @@ function AnalyticsPage() {
       className="p-3 pb-2 font-display max-w-lg mx-auto flex flex-col justify-start gap-[clamp(0.375rem,1.1vh,0.75rem)] overflow-y-auto"
       style={{ height: "calc(100dvh - 4rem - env(safe-area-inset-bottom))" }}
     >
-      <Pyramid goalGrade={GOAL_GRADE} />
-
-      <hr className="border-border/15 my-[clamp(0.375rem,1vh,0.75rem)]" />
-
-      {/* Hold Levels */}
-      <div className="text-[10px] uppercase tracking-widest text-muted">
-        Hold Levels
-      </div>
-      <HoldTypeTimeline goalGrade={GOAL_GRADE} />
+      {progress && (
+        <div className="px-2 pt-2 text-[#283b35]" style={{ fontFamily: "Inter, sans-serif" }}>
+          <Pyramid progress={progress} />
+          <HoldTypeTimeline progress={progress} />
+        </div>
+      )}
 
       <hr className="border-border/15 my-[clamp(0.375rem,1vh,0.75rem)]" />
 

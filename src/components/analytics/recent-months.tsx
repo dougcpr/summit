@@ -102,7 +102,6 @@ export function RecentMonths({
 
                 let bg = EMPTY_COLOR;
                 let border = "none";
-                let backgroundImage: string | undefined;
                 let iconColor = TRAINING_ICON;
 
                 if (isToday) {
@@ -130,7 +129,6 @@ export function RecentMonths({
                     className={`relative aspect-square rounded-[3px] flex items-center justify-center${!isFuture ? " cursor-pointer hover:ring-1 hover:ring-border/50" : ""}`}
                     style={{
                       backgroundColor: bg,
-                      backgroundImage,
                       border,
                       boxSizing: "border-box",
                     }}
