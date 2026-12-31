@@ -56,8 +56,8 @@ export function RecentMonths({
   }
 
   const months = Array.from({ length: 4 }, (_, i) => {
-    const date = new Date(currentYear, currentMonth - 3 + i, 1);
-    return { year: date.getFullYear(), month: date.getMonth(), isCurrent: i === 3 };
+    const date = new Date(currentYear, currentMonth - i, 1);
+    return { year: date.getFullYear(), month: date.getMonth(), isCurrent: i === 0 };
   });
 
   return (
