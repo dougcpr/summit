@@ -1,4 +1,4 @@
-import { Barbell, Basketball, LadderSimple, PersonSimpleWalk, Volleyball } from "@phosphor-icons/react";
+import { Barbell, Basketball, LadderSimple, PersonArmsSpread, PersonSimpleWalk, Volleyball } from "@phosphor-icons/react";
 import type { Doc } from "@convex/_generated/dataModel";
 import { Skateboard } from "./skateboard-icon";
 
@@ -8,6 +8,7 @@ export type ActivityType = Doc<"trainingSessions">["type"];
 export const ACTIVITIES: { type: ActivityType; label: string; icon: React.ElementType }[] = [
   { type: "strength", label: "Workout", icon: Barbell },
   { type: "fingerboard", label: "Fingerboard", icon: LadderSimple },
+  { type: "stretching", label: "Stretching", icon: PersonArmsSpread },
   { type: "volleyball", label: "Volleyball", icon: Volleyball },
   { type: "walking", label: "Walking", icon: PersonSimpleWalk },
   { type: "basketball", label: "Basketball", icon: Basketball },

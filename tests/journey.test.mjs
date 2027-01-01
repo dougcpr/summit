@@ -44,3 +44,15 @@ test("switching months counts distinct days per activity and excludes future log
   assert.deepEqual([...january.totals], [["walking", 1]]);
   assert.equal(summary(-2).active, 0);
 });
+
+test("stretching counts once per day even alongside other activities", () => {
+  const today = new Date(2027, 0, 3);
+  const { totals, active } = journeyActivity([], [
+    { date: "2027-01-01", types: ["stretching", "strength"] },
+    { date: "2027-01-01", types: ["stretching"] },
+    { date: "2027-01-02", types: ["stretching"] },
+  ], monthStart(today), today);
+  assert.equal(totals.get("stretching"), 2);
+  assert.equal(totals.get("strength"), 1);
+  assert.equal(active, 2);
+});

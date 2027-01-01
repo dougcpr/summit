@@ -9,6 +9,7 @@ import { journeyActivity, monthDays, monthStart } from "../../lib/journey";
 const colors: Record<ActivityType | "climbing", string> = {
   climbing: colorMap.V1,
   strength: colorMap.V0,
+  stretching: "var(--color-accent)",
   fingerboard: colorMap.V4,
   walking: colorMap.V2,
   basketball: colorMap.V6,
